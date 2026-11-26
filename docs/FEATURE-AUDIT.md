@@ -1,5 +1,7 @@
 # Qapture feature audit
 
+**Current decision, 26 November 2026.** 0.2.4 is a local Windows preview. The [1.0 product review, priorities, schedule and release gates (Thai)](V1-RELEASE-REVIEW.th.md) covers the current candidate. The baseline table below describes 0.1.2.
+
 Baseline is 0.1.2 at `81a0e6b`. The worktree was clean. The packaged dashboard was running on Windows. Verification below includes prior recorded desktop checks where noted. Source entry points are `App.tsx`, `Editor.tsx`, `session.rs`, `native/overlay.rs`, `shortcuts.rs`, and the tray and settings modules.
 
 | Baseline feature | Classification | Evidence |
@@ -43,7 +45,7 @@ Baseline status for every item is **MISSING**.
 | Feature | 0.2.0 preview status |
 | --- | --- |
 | Region, full desktop, tray lifecycle, shortcuts and capture sessions | IMPLEMENTED AND VERIFIED in source checks and controlled Windows workflows. Existing bindings migrate forward. A fresh profile uses Alt+A, Alt+S, Alt+W and Alt+Q. An Alt chord can dismiss a Windows context menu before the frame is sampled. |
-| Window capture and delay | IMPLEMENTED AND VERIFIED with a visible-window fixture. GDI captures the composed desktop inside the selected window bounds. |
+| Window capture | IMPLEMENTED AND VERIFIED with a visible-window fixture. GDI captures the composed desktop inside the selected window bounds. |
 | Region adjustment and magnifier | IMPLEMENTED AND VERIFIED for native adjustment. Move, lower-right resize and Enter produced the expected crop. M toggled in the fixture. Mixed-DPI magnifier alignment still needs visual qualification. |
 | Annotation shapes, transforms, styling, crop and undo/redo | IMPLEMENTED BUT UNVERIFIED across every tool. Source tests exercise history, transforms, Unicode metadata and bounds. The Windows fixture covered drawing, undo/redo, text movement and crop. |
 | Thai, English and Unicode text | IMPLEMENTED BUT UNVERIFIED with physical Thai keyboard/IME. The fixture typed multiple lines, visibly rendered Thai marks and reopened editable text. |
@@ -52,6 +54,74 @@ Baseline status for every item is **MISSING**.
 | History, retention, search, deletion, reopen and image import | IMPLEMENTED AND VERIFIED on a controlled image. Users enable editable retention and explicitly keep a project. Auto Save produces a separate flattened file on editor close when enabled. |
 | Pin, presets and Start with Windows | IMPLEMENTED BUT UNVERIFIED end to end. Pin creation passed. Login, installer startup-entry removal, and persistent preset interaction need manual verification. |
 | Advanced features and public release | BLOCKED by release gates. Clipboard interoperability, sleep/wake, the full Windows and display matrix, release signing and install/upgrade/removal qualification are pending. The advanced feasibility table remains active. |
+
+The Annotation Editor reference layout and window-level Ctrl+C are implemented in the current checkout. Frontend source checks and packaged layout review passed at the default window size. External paste immediately after opening, text copy, and physical IME regression checks are pending.
+
+The packaged build passed five consecutive zero-delay captures started from the dashboard. Pixels in the former dashboard bounds showed the fixture background in the frozen overlay.
+
+## Acceptance checklist
+
+Recorded results refer to the 0.2.0 preview fixtures in [Project status](PROJECT-STATUS.md). Repeat the listed checks on the current release candidate before marking an item accepted. Use the Windows scenarios in the [test plan](TEST-PLAN.md).
+
+The current Windows candidate rendered all eleven drawing and effect tools successfully and returned to the original pixels on undo. Crop, select, move, duplicate and delete passed representative interactions. The remaining checks below cover additional properties, exports and platform cases.
+
+| # | Feature | Evidence or remaining acceptance check |
+| --- | --- | --- |
+| 1 | Region Capture | Fixture verified crop dimensions and editor handoff. |
+| 2 | Full Screen Capture | Fixture verified monitor bounds and clipboard contention. Successful paste is pending. |
+| 3 | Window Capture | Fixture verified a visible window crop. Check composition when windows overlap. |
+| 4 | Multi-monitor Support | Current fixture verified exact colors across a seam with a negative Y origin. Verify black output pixels in the gap. |
+| 5 | Mixed DPI Scaling | Current fixture verified the physical seam at 100%/200%. Check magnifier alignment. |
+| 6 | Delayed Capture | Removed by product request. Capture starts immediately. |
+| 7 | Resize / Move Capture Selection | Earlier fixture verified moving, resizing and committing dimensions. The 0.2.1 setting now persists and is read by every region capture entry point. Recheck both values on the packaged app. |
+| 8 | Real-time Pixel Dimensions | Check that the displayed dimensions track drag and resize and match the image. |
+| 9 | Selection Magnifier | Current fixture verified the expected sample color on each side of the 100%/200% seam. |
+| 10 | Rectangle | Verify stroke, move, resize and flattened export. |
+| 11 | Ellipse | Verify stroke, move, resize and flattened export. |
+| 12 | Arrow | Verify arrowhead direction, resize and flattened export. |
+| 13 | Line | Verify endpoints and flattened export. |
+| 14 | Freehand | Drawing exercised in the fixture. Check fine strokes at multiple zoom levels. |
+| 15 | Highlighter | Check opacity and underlying pixels in the export. |
+| 16 | Thai / English Text | Fixture rendered multiline text. Physical Thai input and IME are pending. |
+| 17 | Auto Step Number | Check numbering, duplicate and reopen. |
+| 18 | Blur | Check bounds, effect order and responsiveness at 4K. |
+| 19 | Mosaic | Check bounds, effect order and responsiveness at 4K. |
+| 20 | Solid Redaction | Fixture verified an opaque PNG pixel. Inspect edge pixels and other export formats. |
+| 21 | Crop | Fixture verified crop. Compare copy and file output dimensions and undo. |
+| 22 | Select / Move / Resize Object | Fixture moved text. Exercise selection and transforms across tool types. |
+| 23 | Delete / Duplicate Object | Check both commands and undo/redo in the desktop editor. |
+| 24 | Undo / Redo | Fixture exercised history. Check deletion, reordering and style changes. |
+| 25 | Color Picker | Check a style change before and after drawing and in export. |
+| 26 | Stroke Width / Opacity | Check both controls and resulting exported pixels. |
+| 27 | Font Size / Style | Check family, size, bold, italic, alignment and background in both languages. |
+| 28 | Edit Existing Text | Fixture reopened editable text. Check editing and text copy during IME use. |
+| 29 | Copy Image to Clipboard | Check Ctrl+C before clicking the editor, then paste into Paint. Measure 1080p. |
+| 30 | Save Image | Fixture verified native Save As. Repeat cancel, retry and reopen. |
+| 31 | Auto Save | Fixture produced three file formats. Check enabled, disabled and write-failure cases. |
+| 32 | Capture History | Fixture verified retention, search and deletion. 0.2.4 browser fixture verified a mounted list updates on a save event. Repeat across the packaged dashboard and editor. Check disabled retention and clear. |
+| 33 | Import Image | Fixture imported an image. Check supported formats and invalid files. |
+| 34 | Pin to Screen | Fixture created a pin. Verify topmost behavior and independent close. |
+| 35 | Custom Presets | Check save, apply and restart persistence. |
+| 36 | Re-edit Previous Capture | Fixture reopened an editable project. Re-export after changing an annotation. |
+| 37 | Expected vs Actual Comparison | Missing. Depends on multi-image documents. |
+| 38 | Image Stitching | Missing. Needs alignment and a bounded output. |
+| 39 | Scrolling Capture | Missing. Needs platform and application compatibility testing. |
+| 40 | Thai / English OCR | Missing. Needs offline language and accuracy validation. |
+| 41 | Multiple Image Canvas | Missing. Needs a multi-source document and export model. |
+| 42 | Export PNG / JPG / WebP | Pillow independently decoded all three 0.2.4 browser-encoded outputs, including WebP, with expected dimensions and an opaque black center sample. Verify crop edges and native file delivery on the signed RC. |
+| 43 | System Tray | Fixture verified close-to-tray. Exercise all menu actions and quit. |
+| 44 | Global Hotkeys | Fixture checked region/full desktop. Verify all four actions on a clean profile. |
+| 45 | Custom Keyboard Shortcuts | Fixture verified conflicts and recovery. Check migrated bindings for all actions. |
+| 46 | Start with Windows | Verify login, preference removal and uninstall cleanup. |
+| 47 | Single Instance | Fixture verified second-launch dashboard restoration. |
+| 48 | Light / Dark Theme | Check the dashboard and the revised editor in both themes. |
+| 49 | Main Dashboard | Fixture verified dashboard lifecycle. Check current controls at minimum size. |
+| 50 | Settings | Verify that changes persist across restart. |
+| 51 | Remember Last Used Tools | Tool properties and the explicitly selected tool are stored locally. Verify after a full application restart. |
+| 52 | Windows Installer | Unsigned NSIS package recorded. Clean install, upgrade, uninstall and signing are pending. |
+| 53 | Error Recovery & Diagnostics | Fixture verified contention and cancellation. Check sleep/wake and timing-only opt-in logs. |
+
+Optional automatic expiration passed a Rust fixture with old and fresh projects and an exported file. Browser fixtures checked annotated previews and editable pointer objects. Packaged desktop verification of these additions is pending.
 
 ### Implementation files and outputs
 

@@ -33,4 +33,11 @@ describe('non-destructive editor commands', () => {
     expect(() => restoreDocument({ marks: [{ ...mark, color: 'transparent' }] }, image)).toThrow('invalid annotations')
     expect(() => restoreDocument({ marks: [mark], crop: { x: 99, y: 0, width: 2, height: 50 } }, image)).toThrow('invalid annotations')
   })
+
+  it('restores hand and typing cursors alongside existing cursor styles', () => {
+    for (const pointerStyle of ['arrow', 'click', 'hand', 'ibeam'] as const) {
+      const pointer: Mark = { id: pointerStyle, tool: 'pointer', points: [{ x: 10, y: 15 }], color: '#ffffff', width: 30, opacity: 1, pointerStyle }
+      expect(restoreDocument({ marks: [pointer] }, { width: 100, height: 100 }).marks[0]).toEqual(pointer)
+    }
+  })
 })

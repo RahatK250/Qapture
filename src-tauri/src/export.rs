@@ -17,8 +17,8 @@ use windows::{
         },
         UI::Shell::{
             Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST,
-            FileSaveDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName,
-            SIGDN_FILESYSPATH,
+            FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog,
+            IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
         },
     },
     core::{HRESULT, PCWSTR},
@@ -61,7 +61,7 @@ pub async fn save_edited_image(
     let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
     let dialog = std::thread::Builder::new()
         .name("qapture-save-dialog".into())
-        .spawn(move || save_path(owner, format, &preferences))
+        .spawn(move || with_dialog_thread(|| pick_path(owner, &format, &preferences)))
         .map_err(|error| error.to_string())?;
     let Some(path) = dialog
         .join()
@@ -109,7 +109,7 @@ pub async fn save_to_export_folder(
 fn write_to_folder(preferences: &Preferences, request: Request<'_>) -> Result<(), String> {
     use std::io::Write;
     if preferences.directory.is_empty() {
-        return Err("Set an export folder in History or use Save as.".into());
+        return Err("Set an export folder in Settings or use Save as.".into());
     }
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("The encoded image is missing.".into());
@@ -140,18 +140,43 @@ fn filename(format: &Format, preferences: &Preferences) -> String {
     )
 }
 
-fn save_path(
-    owner: isize,
-    format: Format,
-    preferences: &Preferences,
+fn with_dialog_thread(
+    select: impl FnOnce() -> windows::core::Result<Option<PathBuf>>,
 ) -> Result<Option<PathBuf>, String> {
     let pick = || -> windows::core::Result<Option<PathBuf>> {
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
-        let selected = pick_path(owner, &format, preferences);
+        let selected = select();
         unsafe { CoUninitialize() };
         selected
     };
-    pick().map_err(|error| format!("Windows could not select a save path. {error}"))
+    pick().map_err(|error| format!("Windows could not open the location picker. {error}"))
+}
+
+#[tauri::command]
+pub async fn choose_export_folder(
+    window: WebviewWindow,
+    initial: String,
+) -> Result<Option<PathBuf>, String> {
+    let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    std::thread::Builder::new()
+        .name("qapture-folder-dialog".into())
+        .spawn(move || {
+            with_dialog_thread(|| unsafe {
+                let dialog: IFileOpenDialog =
+                    CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+                dialog.SetOptions(
+                    dialog.GetOptions()?
+                        | FOS_PICKFOLDERS
+                        | FOS_FORCEFILESYSTEM
+                        | FOS_PATHMUSTEXIST,
+                )?;
+                dialog.SetTitle(PCWSTR(wide("Select export folder").as_ptr()))?;
+                show_dialog(&dialog, owner, &initial)
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .join()
+        .map_err(|_| "Windows folder dialog stopped unexpectedly.")?
 }
 
 fn pick_path(
@@ -176,10 +201,24 @@ fn pick_path(
         }])?;
         dialog.SetDefaultExtension(PCWSTR(extension.as_ptr()))?;
         dialog.SetFileName(PCWSTR(suggested.as_ptr()))?;
-        if !preferences.directory.is_empty() {
-            let directory = wide(&preferences.directory);
-            let folder: IShellItem = SHCreateItemFromParsingName(PCWSTR(directory.as_ptr()), None)?;
-            dialog.SetFolder(&folder)?;
+        show_dialog(&dialog, owner, &preferences.directory)
+    }
+}
+
+fn show_dialog(
+    dialog: &IFileDialog,
+    owner: isize,
+    initial: &str,
+) -> windows::core::Result<Option<PathBuf>> {
+    unsafe {
+        // Windows can still offer another location after a drive is removed or a folder renamed.
+        if !initial.is_empty()
+            && let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(
+                PCWSTR(wide(initial).as_ptr()),
+                None,
+            )
+        {
+            let _ = dialog.SetFolder(&folder);
         }
         match dialog.Show(Some(HWND(owner as _))) {
             Err(error) if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => {

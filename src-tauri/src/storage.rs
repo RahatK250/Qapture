@@ -3,13 +3,13 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Manager, State,
-    ipc::{InvokeBody, Request},
+    AppHandle, Emitter, Manager, State,
+    ipc::{InvokeBody, Request, Response},
 };
 
 use crate::{
@@ -25,6 +25,8 @@ const MAGIC: &[u8] = b"QAP1";
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
     pub retain_projects: bool,
+    pub history_days: u32,
+    pub adjust_region: bool,
     pub auto_save: bool,
     pub directory: String,
     pub prefix: String,
@@ -34,6 +36,8 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             retain_projects: false,
+            history_days: 0,
+            adjust_region: false,
             auto_save: false,
             directory: String::new(),
             prefix: "Qapture".into(),
@@ -74,7 +78,7 @@ impl Storage {
     fn keep(&self, title: &str, document: serde_json::Value, bytes: &[u8]) -> Result<(), String> {
         let preference = self.preferences.lock().unwrap();
         if !preference.retain_projects {
-            return Err("Enable editable project retention in History first.".into());
+            return Err("Enable saving editable projects in Settings first.".into());
         }
         let _files = self.files.lock().unwrap();
         let header = serde_json::to_vec(&ProjectHeader {
@@ -107,6 +111,37 @@ impl Storage {
         result.map_err(problem)
     }
 
+    fn remove_expired(&self) -> Result<(), String> {
+        let preferences = self.preferences.lock().unwrap();
+        let days = preferences.history_days;
+        if !matches!(days, 1 | 7 | 30) {
+            return Ok(());
+        }
+        let Some(cutoff) = SystemTime::now()
+            .checked_sub(Duration::from_secs(u64::from(days) * 86_400))
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        else {
+            return Ok(());
+        };
+        let _files = self.files.lock().unwrap();
+        for item in self.items()? {
+            if item
+                .id
+                .parse::<u128>()
+                .is_ok_and(|stamp| stamp <= cutoff.as_nanos())
+            {
+                let path = self.path(&item.id)?;
+                // Expiration uses IDs written by Qapture and requires a valid project header.
+                if item.id.len() == 24
+                    && File::open(&path).is_ok_and(|mut file| read_header(&mut file).is_ok())
+                {
+                    fs::remove_file(path).map_err(problem)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn items(&self) -> Result<Vec<ProjectItem>, String> {
         let entries = match fs::read_dir(self.root.join("projects")) {
             Ok(entries) => entries,
@@ -115,11 +150,15 @@ impl Storage {
         };
         let mut items = Vec::new();
         for entry in entries {
-            let path = entry.map_err(problem)?.path();
+            let entry = entry.map_err(problem)?;
+            if !entry.file_type().map_err(problem)?.is_file() {
+                continue;
+            }
+            let path = entry.path();
             let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
                 continue;
             };
-            if self.path(id).ok().as_ref() != Some(&path) || !path.is_file() {
+            if self.path(id).ok().as_ref() != Some(&path) {
                 continue;
             }
             let title = File::open(&path)
@@ -187,6 +226,9 @@ pub async fn set_output_preferences(
     storage: State<'_, Storage>,
     preferences: Preferences,
 ) -> Result<Preferences, String> {
+    if !matches!(preferences.history_days, 0 | 1 | 7 | 30) {
+        return Err("Choose an available History retention period.".into());
+    }
     let directory = Path::new(&preferences.directory);
     if (preferences.auto_save || !preferences.directory.is_empty())
         && (!directory.is_absolute() || !directory.is_dir())
@@ -204,32 +246,102 @@ pub async fn set_output_preferences(
         return Err("Enter a file name prefix without Windows filename punctuation.".into());
     }
     let mut current = storage.preferences.lock().unwrap();
-    fs::create_dir_all(&storage.root).map_err(problem)?;
-    let pending = storage.root.join("output.tmp");
-    fs::write(
-        &pending,
-        serde_json::to_vec_pretty(&preferences).map_err(problem)?,
-    )
-    .map_err(problem)?;
-    fs::rename(&pending, storage.root.join("output.json")).map_err(problem)?;
+    let preferences = Preferences {
+        adjust_region: current.adjust_region,
+        ..preferences
+    };
+    write_preferences(&storage.root, &preferences)?;
     *current = preferences.clone();
     Ok(preferences)
 }
 
+fn write_preferences(root: &Path, preferences: &Preferences) -> Result<(), String> {
+    fs::create_dir_all(root).map_err(problem)?;
+    let pending = root.join("output.tmp");
+    fs::write(
+        &pending,
+        serde_json::to_vec_pretty(preferences).map_err(problem)?,
+    )
+    .map_err(problem)?;
+    fs::rename(&pending, root.join("output.json")).map_err(problem)
+}
+
+#[tauri::command]
+pub async fn set_region_adjustment(
+    storage: State<'_, Storage>,
+    enabled: bool,
+) -> Result<bool, String> {
+    let mut current = storage.preferences.lock().unwrap();
+    if current.adjust_region != enabled {
+        let preferences = Preferences {
+            adjust_region: enabled,
+            ..current.clone()
+        };
+        write_preferences(&storage.root, &preferences)?;
+        *current = preferences;
+    }
+    Ok(current.adjust_region)
+}
+
 #[tauri::command]
 pub async fn list_projects(storage: State<'_, Storage>) -> Result<Vec<ProjectItem>, String> {
+    storage.remove_expired()?;
     let _files = storage.files.lock().unwrap();
     storage.items()
 }
 
+pub fn schedule_expiration(app: AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            let _ = app.state::<Storage>().remove_expired();
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    });
+}
+
+#[tauri::command]
+pub async fn load_project_preview(
+    storage: State<'_, Storage>,
+    id: String,
+) -> Result<Response, String> {
+    let _files = storage.files.lock().unwrap();
+    let path = storage.path(&id)?;
+    if !fs::symlink_metadata(&path)
+        .map_err(problem)?
+        .file_type()
+        .is_file()
+    {
+        return Err("The History item is not a project file.".into());
+    }
+    let mut file = File::open(path).map_err(problem)?;
+    let mut prefix = [0; 8];
+    file.read_exact(&mut prefix).map_err(problem)?;
+    let header_length = u32::from_le_bytes(prefix[4..].try_into().unwrap()) as usize;
+    if &prefix[..4] != MAGIC || header_length > MAX_DOCUMENT_BYTES {
+        return Err("The History preview contains invalid metadata.".into());
+    }
+    let maximum = 8 + header_length as u64 + MAX_IMAGE_BYTES;
+    let mut packet = prefix.to_vec();
+    file.take(maximum - 7)
+        .read_to_end(&mut packet)
+        .map_err(problem)?;
+    if packet.len() as u64 > maximum || packet.len() < 8 + header_length + 8 {
+        return Err("The History preview has an invalid size.".into());
+    }
+    Ok(Response::new(packet))
+}
+
 #[tauri::command]
 pub async fn keep_project(
+    app: AppHandle,
     storage: State<'_, Storage>,
     editor: State<'_, Editor>,
     title: String,
     document: serde_json::Value,
 ) -> Result<(), String> {
-    editor.with_original(|bytes| storage.keep(&title, document, bytes))
+    editor.with_original(|bytes| storage.keep(&title, document, bytes))?;
+    let _ = app.emit_to("main", "qapture-project-saved", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -282,6 +394,57 @@ pub async fn import_image(app: AppHandle, request: Request<'_>) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn region_adjustment_defaults_off_and_survives_a_restart() {
+        let directory = std::env::temp_dir().join(format!("qapture-adjustment-{}", stamp()));
+        fs::create_dir(&directory).unwrap();
+        fs::write(directory.join("output.json"), br#"{"retainProjects":true}"#).unwrap();
+        let previous = Storage::new(directory.clone()).preferences();
+        assert!(!previous.adjust_region);
+        write_preferences(
+            &directory,
+            &Preferences {
+                adjust_region: true,
+                ..previous
+            },
+        )
+        .unwrap();
+        let restored = Storage::new(directory.clone()).preferences();
+        assert!(restored.adjust_region);
+        assert!(restored.retain_projects);
+        fs::remove_file(directory.join("output.json")).unwrap();
+        fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
+    fn expiration_keeps_new_projects_and_leaves_exports_alone() {
+        let directory = std::env::temp_dir().join(format!("qapture-expiration-{}", stamp()));
+        let storage = Storage::new(directory.clone());
+        storage.preferences.lock().unwrap().retain_projects = true;
+        let packet = [1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 255];
+        storage
+            .keep("Old", serde_json::json!({"marks": []}), &packet)
+            .unwrap();
+        let old = storage.path("000000000000000000000001").unwrap();
+        fs::rename(storage.path(&storage.items().unwrap()[0].id).unwrap(), &old).unwrap();
+        storage
+            .keep("New", serde_json::json!({"marks": []}), &packet)
+            .unwrap();
+        let export = directory.join("projects/export.png");
+        fs::write(&export, b"fixture").unwrap();
+        storage.remove_expired().unwrap();
+        assert!(old.exists());
+        storage.preferences.lock().unwrap().history_days = 1;
+        storage.remove_expired().unwrap();
+        assert!(!old.exists());
+        assert_eq!(storage.items().unwrap()[0].title, "New");
+        assert!(export.exists());
+        fs::remove_file(export).unwrap();
+        fs::remove_file(storage.path(&storage.items().unwrap()[0].id).unwrap()).unwrap();
+        fs::remove_dir(directory.join("projects")).unwrap();
+        fs::remove_dir(directory).unwrap();
+    }
 
     #[test]
     fn retention_is_opt_in_and_project_files_keep_the_original_separate() {

@@ -1,35 +1,38 @@
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ArrowDownToLine, ArrowUpRight, Blend, Circle, Clipboard, Crop, Grid2X2, Hash, Highlighter, Minus, MousePointer2, Pencil, Pin, Plus, Redo2, Square, Type, Undo2, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { ArrowDownToLine, ArrowUpRight, Blend, Circle, Clipboard, Crop, Grid2X2, Hash, Highlighter, Minus, MousePointerClick, MousePointer2, Pencil, Pin, Plus, RectangleHorizontal, Redo2, Square, Type, Undo2, X } from 'lucide-react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import icon from '../src-tauri/icons/icon.ico?url'
 import { boundsOf, decodeImage, imagePoint, inside, resize, selectionBox, translate, visibleMark, type ImageSize, type Mark, type Point, type Tool } from './markup'
 import { commit, compose, emptyHistory, encode, imagePacket, imagePixels, redo, renderDocument, restoreDocument, undo, type Document } from './editor-document'
 import { defaults, EditorProperties, type Properties } from './EditorProperties'
+import { ChoiceField } from './ChoiceField'
 import type { OutputPreferences } from './History'
 import './editor.css'
 
 type EditorTool = Tool | 'select' | 'crop'
 const tools = [
   { id: 'select', label: 'Select', icon: MousePointer2, key: 'V' },
-  { id: 'pen', label: 'Pen', icon: Pencil, key: 'P' },
   { id: 'rectangle', label: 'Rectangle', icon: Square, key: 'R' },
   { id: 'ellipse', label: 'Ellipse', icon: Circle, key: 'O' },
   { id: 'arrow', label: 'Arrow', icon: ArrowUpRight, key: 'A' },
   { id: 'line', label: 'Line', icon: Minus, key: 'L' },
+  { id: 'pen', label: 'Pen', icon: Pencil, key: 'P' },
   { id: 'highlighter', label: 'Highlighter', icon: Highlighter, key: 'H' },
   { id: 'text', label: 'Text', icon: Type, key: 'T' },
+  { id: 'pointer', label: 'Mouse pointer', icon: MousePointerClick, key: 'M' },
   { id: 'step', label: 'Step number', icon: Hash, key: 'N' },
   { id: 'blur', label: 'Blur', icon: Blend, key: 'B' },
   { id: 'mosaic', label: 'Mosaic', icon: Grid2X2 },
-  { id: 'redact', label: 'Solid redaction', icon: Square },
+  { id: 'redact', label: 'Solid redaction', icon: RectangleHorizontal },
   { id: 'crop', label: 'Crop', icon: Crop },
 ] as const
 
 type Gesture = { pointer: number; start: Point; action: 'draw' | 'move' | 'resize' | 'crop'; original: Mark; mark: Mark }
 const preferencesKey = 'qapture.editor.tools'
 const presetsKey = 'qapture.editor.presets'
-type Preset = { name: string; values: Properties }
+const lastToolKey = 'qapture.editor.last-tool'
+type Preset = { name: string; tool?: EditorTool; values: Properties }
 
 function loadPresets(): Preset[] {
   try {
@@ -42,9 +45,16 @@ function loadPreferences(): Partial<Record<EditorTool, Properties>> {
   try { return JSON.parse(localStorage.getItem(preferencesKey) ?? '{}') ?? {} } catch { return {} }
 }
 
+function loadLastTool(): EditorTool {
+  try {
+    const saved = localStorage.getItem(lastToolKey)
+    return tools.find(({ id }) => id === saved)?.id ?? 'pen'
+  } catch { return 'pen' }
+}
+
 export function Editor() {
   const [image, setImage] = useState<ReturnType<typeof decodeImage>>()
-  const [tool, setTool] = useState<EditorTool>('pen')
+  const [tool, setTool] = useState<EditorTool>(loadLastTool)
   const [preferences, setPreferences] = useState(loadPreferences)
   const [history, setHistory] = useState(emptyHistory)
   const [selectedId, setSelectedId] = useState<string>()
@@ -62,6 +72,8 @@ export function Editor() {
   const [exporting, setExporting] = useState<'copy' | 'save' | 'pin'>()
   const [presets, setPresets] = useState(loadPresets)
   const [presetName, setPresetName] = useState('')
+  const [presetChoices, setPresetChoices] = useState<Partial<Record<EditorTool, string>>>({})
+  const presetPanel = useRef<HTMLDivElement>(null)
   const opening = useRef<Promise<{ capture: ReturnType<typeof decodeImage>; restored: Document }> | null>(null)
   const editor = useRef<HTMLElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -76,7 +88,11 @@ export function Editor() {
   const selected = doc.marks.find((item) => item.id === selectedId)
   const activeMark = draft && (draft.action === 'move' || draft.action === 'resize') ? draft.mark : selected
   const propertyTool = selected?.tool ?? tool
-  const standard = propertyTool === 'highlighter' ? { ...defaults, color: '#ffdc29', width: 22, opacity: .4 } : defaults
+  const toolPresets = presets.filter((preset) => preset.tool === propertyTool)
+  const legacyPresets = presets.filter((preset) => preset.tool === undefined)
+  const chosenPreset = toolPresets.find(({ name }) => name === presetChoices[propertyTool])?.name ?? ''
+  const standard = propertyTool === 'highlighter' ? { ...defaults, color: '#ffdc29', width: 22, opacity: .4 }
+    : propertyTool === 'pointer' ? { ...defaults, color: '#ffffff', width: 30 } : defaults
   const props = { ...standard, ...preferences[propertyTool] }
   const values = selected ?? props
   const fit = image ? Math.min(1, available.width / image.width, available.height / image.height) : 0
@@ -138,7 +154,7 @@ export function Editor() {
   }, [presets])
 
   useLayoutEffect(() => {
-    editor.current?.focus()
+    editor.current?.focus({ preventScroll: true })
     const target = workspace.current
     if (!target) return
     const observer = new ResizeObserver(([entry]) => {
@@ -175,6 +191,7 @@ export function Editor() {
     if (gesture.current) return
     if (next !== 'select') setSelectedId(undefined)
     setTool(next)
+    try { localStorage.setItem(lastToolKey, next) } catch { /* The tool remains active in this window. */ }
   }
 
   function pointFor(event: PointerEvent<HTMLCanvasElement>) {
@@ -182,7 +199,7 @@ export function Editor() {
   }
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
-    if (!image || event.button !== 0 || gesture.current || exporting) return
+    if (!image || event.button !== 0 || gesture.current || exporting || document.querySelector('.choice-panel:popover-open, #editor-presets:popover-open')) return
     const point = pointFor(event)
     let action: Gesture['action'] = 'draw'
     let mark: Mark
@@ -205,7 +222,7 @@ export function Editor() {
     }
     gesture.current = { pointer: event.pointerId, start: point, action, original: mark, mark }
     setDraft(gesture.current)
-    event.currentTarget.focus()
+    event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
     setNotice('')
   }
@@ -219,11 +236,11 @@ export function Editor() {
     if (action === 'move') mark = translate(original, point.x - start.x, point.y - start.y)
     else if (action === 'resize') {
       const padding = (selectionBox(original).width - boundsOf(original.points).width) / 2
-      mark = resize(original, original.tool === 'step' ? point : { x: point.x - padding, y: point.y - padding })
+      mark = resize(original, ['step', 'pointer'].includes(original.tool) ? point : { x: point.x - padding, y: point.y - padding })
     } else if (mark.tool === 'pen' || mark.tool === 'highlighter') {
       const last = mark.points.at(-1)!
       if (point.x !== last.x || point.y !== last.y) mark = { ...mark, points: [...mark.points, point] }
-    } else if (mark.tool !== 'step') mark = { ...mark, points: [start, point] }
+    } else if (!['step', 'pointer'].includes(mark.tool)) mark = { ...mark, points: [start, point] }
     if (mark === active.mark) return
     gesture.current = { ...active, mark }
     setDraft(gesture.current)
@@ -368,11 +385,23 @@ export function Editor() {
 
   useLayoutEffect(() => { closeRequest.current = () => { void close() } })
 
-  function keys(event: KeyboardEvent<HTMLElement>) {
-    if (event.nativeEvent.isComposing || event.key === 'Process' || exporting || autoSaving) return
-    const control = (event.target as HTMLElement).closest('input, textarea, select, [contenteditable]')
+  const keys = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.key === 'Process' || exporting || autoSaving) return
+    const target = event.target instanceof HTMLElement ? event.target : document.activeElement
+    if (event.key === 'Escape' && document.querySelector('.choice-panel:popover-open')) return
+    if (presetPanel.current?.matches(':popover-open') && (event.key === 'Escape' || target?.closest('#editor-presets'))) return
+    const control = target?.closest<HTMLElement>('input, textarea, select, [contenteditable]')
+    if (event.ctrlKey && !event.altKey && !event.metaKey && event.code === 'KeyC') {
+      const editsText = control?.matches('textarea, input:not([type]), input[type="text"], input[type="number"]')
+        || (target instanceof HTMLElement && target.isContentEditable)
+      if (!editsText && image && !event.repeat && !draft) {
+        event.preventDefault()
+        void exportImage('copy')
+      }
+      return
+    }
     if (control) {
-      if (event.key === 'Escape') (control as HTMLElement).blur()
+      if (event.key === 'Escape') control.blur()
       return
     }
     if (event.key === 'Escape') {
@@ -385,7 +414,6 @@ export function Editor() {
     if (event.repeat || draft || event.altKey || event.metaKey) return
     if (event.ctrlKey) {
       const actions: Record<string, () => void> = {
-        KeyC: () => { void exportImage('copy') },
         KeyS: () => { void exportImage('save', event.shiftKey) },
         KeyZ: () => setHistory(event.shiftKey ? redo : undo),
         KeyY: () => setHistory(redo),
@@ -400,7 +428,12 @@ export function Editor() {
       const match = tools.find((item) => 'key' in item && 'Key' + item.key === event.code)
       if (match) { event.preventDefault(); choose(match.id) }
     }
-  }
+  })
+
+  useEffect(() => {
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [])
 
   const shownCrop = draft?.action === 'crop' ? boundsOf(draft.mark.points) : doc.crop
   const dimensions = doc.crop ?? image
@@ -409,23 +442,24 @@ export function Editor() {
   })
 
   return (
-    <main className="studio" ref={editor} tabIndex={-1} onKeyDown={keys}>
+    <main className="studio" ref={editor} tabIndex={-1}>
       <header className="studio-header">
         <img src={icon} alt="" width="30" height="30" />
         <div className="studio-heading">
-          <h1>Quick editor</h1>
+          <h1>Annotation Editor</h1>
           {dimensions && <p>{dimensions.width} × {dimensions.height} px</p>}
         </div>
-        <button type="button" className="studio-copy" title="Copy final image (Ctrl+C)" onClick={() => void exportImage('copy')} disabled={!image || !!exporting || !!draft}>
+        <button type="button" className="studio-copy" aria-keyshortcuts="Control+C" title="Copy final image (Ctrl+C)" onClick={() => void exportImage('copy')} disabled={!image || !!exporting || !!draft}>
           <Clipboard size={17} aria-hidden="true" /> {exporting === 'copy' ? 'Copying…' : 'Copy image'}
+          <kbd aria-hidden="true">Ctrl+C</kbd>
         </button>
         <div className="studio-save">
           <button type="button" className="studio-tool" title="Save image (Ctrl+S)" onClick={() => void exportImage('save')} disabled={!image || !!exporting || !!draft}>
             <ArrowDownToLine size={17} aria-hidden="true" /> {exporting === 'save' ? 'Saving…' : 'Save'}
           </button>
-          <select aria-label="Export format" value={mime} onChange={(event) => setMime(event.target.value)} disabled={!!exporting}>
-            <option value="image/png">PNG</option><option value="image/jpeg">JPG</option><option value="image/webp">WebP</option>
-          </select>
+          <ChoiceField label="Export format" value={mime} onChange={setMime} disabled={!!exporting} choices={[
+            { value: 'image/png', label: 'PNG' }, { value: 'image/jpeg', label: 'JPG' }, { value: 'image/webp', label: 'WebP' },
+          ]} />
         </div>
         {output?.directory && <button type="button" className="studio-tool" title="Choose where to save (Ctrl+Shift+S)"
           onClick={() => void exportImage('save', true)} disabled={!image || !!exporting || !!draft}>Save as…</button>}
@@ -437,13 +471,7 @@ export function Editor() {
         </button>
       </header>
       <div className="studio-controls">
-        <div className="studio-tools" aria-label="Annotation tools" role="group">
-          {tools.map((item) => (
-            <button key={item.id} type="button" className="studio-tool" aria-label={item.label} aria-pressed={tool === item.id}
-              onClick={() => choose(item.id)} title={'key' in item ? item.label + ' (' + item.key + ')' : item.label} disabled={!image || !!draft}>
-              <item.icon size={17} aria-hidden="true" />
-            </button>
-          ))}
+        <div className="studio-view-controls">
           <div className="studio-history">
             <button type="button" className="studio-icon" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={() => setHistory(undo)} disabled={!history.past.length || !!draft}>
               <Undo2 size={18} aria-hidden="true" />
@@ -452,23 +480,67 @@ export function Editor() {
               <Redo2 size={18} aria-hidden="true" />
             </button>
           </div>
+          <div className="studio-zoom">
+            <button aria-label="Zoom out" title="Zoom out" onClick={() => setZoom(Math.max(.1, scale / 1.25))} disabled={!image || scale <= .1}><Minus size={15} /></button>
+            <button onClick={() => setZoom(undefined)} disabled={!image} title="Fit to screen">Fit</button>
+            <span>{Math.round(scale * 100)}%</span>
+            <button aria-label="Zoom in" title="Zoom in" onClick={() => setZoom(Math.min(4, scale * 1.25))} disabled={!image || scale >= 4}><Plus size={15} /></button>
+          </div>
         </div>
         <div className="studio-properties" onBlur={(event) => { if (event.target instanceof HTMLTextAreaElement) typing.current = false }}>
-          {image && (selected || !['select', 'crop'].includes(tool)) && <EditorProperties selected={selected} values={values} onChange={updateProperties} onText={updateText} />}
-          {image && (selected || !['select', 'crop'].includes(tool)) && <details className="studio-presets">
-            <summary>Presets</summary>
-            {presets.length > 0 && <label>Apply <select value="" onChange={(event) => {
-              const preset = presets.find((entry) => entry.name === event.target.value)
-              if (preset) updateProperties(preset.values)
-            }}><option value="" disabled>Choose preset</option>{presets.map(({ name }) => <option key={name}>{name}</option>)}</select></label>}
-            <label>Preset name <input value={presetName} maxLength={40} onChange={(event) => setPresetName(event.target.value)} /></label>
-            <button disabled={!presetName.trim()} onClick={() => {
-              const name = presetName.trim()
-              const { color, width, opacity, fontSize, family, bold, italic, align, background } = values
-              setPresets((previous) => [...previous.filter((item) => item.name !== name), { name, values: { color, width, opacity, fontSize, family, bold, italic, align, background } }])
-              setPresetName('')
-            }}>Save preset</button>
-          </details>}
+          {image && <span className="studio-context-label">{tools.find(({ id }) => id === propertyTool)?.label}</span>}
+          {image && (selected || !['select', 'crop'].includes(tool)) && <EditorProperties tool={propertyTool} selected={selected} values={values} onChange={updateProperties} onText={updateText} />}
+          {image && (selected || !['select', 'crop'].includes(tool)) && <>
+            <button type="button" className="studio-presets-trigger" popoverTarget="editor-presets">
+              Presets{chosenPreset && <span title={chosenPreset}>{chosenPreset}</span>}
+            </button>
+            <div id="editor-presets" className="studio-presets" ref={presetPanel} popover="auto" role="dialog" aria-labelledby="presets-title">
+              <div className="studio-preset-header"><h2 id="presets-title">Annotation presets</h2><button type="button" className="studio-icon" aria-label="Close presets" popoverTarget="editor-presets" popoverTargetAction="hide"><X size={16} aria-hidden="true" /></button></div>
+              {toolPresets.length ? <>
+                <div className="studio-preset-list" role="group" aria-label="Saved presets">
+                  {toolPresets.map((preset) => <button key={preset.name} type="button" aria-pressed={chosenPreset === preset.name}
+                    onClick={() => {
+                      setPresetChoices((previous) => ({ ...previous, [propertyTool]: preset.name }))
+                      updateProperties(preset.values)
+                    }}>
+                    <span className="studio-preset-swatch" style={{ backgroundColor: preset.values.color }} aria-hidden="true" />
+                    <span>{preset.name}</span>
+                    {chosenPreset === preset.name && <span className="studio-preset-selected">Selected</span>}
+                  </button>)}
+                </div>
+                <div className="studio-preset-actions">
+                  <button type="button" disabled={!chosenPreset} onClick={() => {
+                    const preset = toolPresets.find(({ name }) => name === chosenPreset)
+                    if (preset) updateProperties(preset.values)
+                  }}>Apply</button>
+                  <button type="button" disabled={!chosenPreset} onClick={() => {
+                    setPresets((previous) => previous.filter(({ name, tool }) => tool !== propertyTool || name !== chosenPreset))
+                    setPresetChoices((previous) => ({ ...previous, [propertyTool]: '' }))
+                  }}>Delete preset</button>
+                </div>
+              </> : <p>No presets for this tool.</p>}
+              {legacyPresets.length > 0 && <details className="studio-legacy-presets">
+                <summary>Earlier presets</summary>
+                {legacyPresets.map((preset) => <div key={preset.name} className="studio-preset-actions">
+                  <button type="button" onClick={() => {
+                    setPresetChoices((previous) => ({ ...previous, [propertyTool]: '' }))
+                    updateProperties(preset.values)
+                    setPresetName(preset.name)
+                  }}>Use {preset.name}</button>
+                  <button type="button" aria-label={`Delete earlier preset ${preset.name}`} onClick={() => setPresets((previous) =>
+                    previous.filter((item) => item.tool !== undefined || item.name !== preset.name))}>Delete</button>
+                </div>)}
+              </details>}
+              <label>Preset name <input value={presetName} maxLength={40} onChange={(event) => setPresetName(event.target.value)} /></label>
+              <button type="button" disabled={!presetName.trim()} onClick={() => {
+                const name = presetName.trim()
+                const { color, width, opacity, fontSize, family, bold, italic, align, background, pointerStyle } = values
+                setPresets((previous) => [...previous.filter((item) => item.name !== name || item.tool !== propertyTool), { name, tool: propertyTool, values: { color, width, opacity, fontSize, family, bold, italic, align, background, pointerStyle } }])
+                setPresetChoices((previous) => ({ ...previous, [propertyTool]: name }))
+                setPresetName('')
+              }}>Save current style</button>
+            </div>
+          </>}
           {selected && <div className="studio-object-actions">
             <button onClick={() => objectAction('duplicate')} title="Duplicate (Ctrl+D)">Duplicate</button>
             <button onClick={() => objectAction('back')}>Send to back</button>
@@ -476,35 +548,40 @@ export function Editor() {
             <button onClick={() => objectAction('delete')} title="Delete selected object (Del)">Delete</button>
           </div>}
           {doc.crop && <button onClick={() => edit(({ marks }) => ({ marks }))}>Reset crop</button>}
-          {output?.retainProjects && <div className="studio-project">
-            <input aria-label="Project name" placeholder="Project name" value={projectTitle} maxLength={100} onChange={(event) => setProjectTitle(event.target.value)} />
-            <button onClick={() => void keepProject()} disabled={!image || keeping || !!draft}>Keep editable project</button>
-          </div>}
+
         </div>
       </div>
 
-      <div className="studio-viewport" ref={workspace}>
-        <div className="studio-workspace">
-          {image ? (
-            <div className="studio-stage" style={{ width: image.width * scale, height: image.height * scale }}>
-              <canvas ref={preview} className="studio-markup" data-tool={tool} width={image.width} height={image.height} tabIndex={0} aria-label="Annotate the capture"
-                onPointerDown={start} onPointerMove={extend} onPointerUp={finish}
-                onPointerCancel={cancel} onLostPointerCapture={cancel} />
-              {shownCrop && <div className="studio-crop" style={boxStyle(shownCrop)} aria-hidden="true" />}
-              {activeMark && <div className="studio-selection" style={boxStyle(selectionBox(activeMark))} aria-hidden="true" />}
-            </div>
-          ) : !error && <p role="status">Opening capture…</p>}
+      <div className="studio-canvas-area">
+        <div className="studio-tools" aria-label="Annotation tools" role="group">
+          {tools.map((item) => (
+            <button key={item.id} type="button" className="studio-tool" aria-label={item.label} aria-pressed={tool === item.id}
+              onClick={() => choose(item.id)} title={'key' in item ? item.label + ' (' + item.key + ')' : item.label} disabled={!image || !!draft}>
+              <item.icon size={17} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+        <div className="studio-viewport" ref={workspace}>
+          <div className="studio-workspace">
+            {image ? (
+              <div className="studio-stage" style={{ width: image.width * scale, height: image.height * scale }}>
+                <canvas ref={preview} className="studio-markup" data-tool={tool} width={image.width} height={image.height} tabIndex={0} aria-label="Annotate the capture"
+                  onPointerDown={start} onPointerMove={extend} onPointerUp={finish}
+                  onPointerCancel={cancel} onLostPointerCapture={cancel} />
+                {shownCrop && <div className="studio-crop" style={boxStyle(shownCrop)} aria-hidden="true" />}
+                {activeMark && <div className="studio-selection" style={boxStyle(selectionBox(activeMark))} aria-hidden="true" />}
+              </div>
+            ) : !error && <p role="status">Opening capture…</p>}
+          </div>
         </div>
       </div>
       <footer className="studio-footer">
         <p role="status" className={error ? 'error' : undefined}>{autoSaving ? 'Saving image…' : error || notice || (tool === 'redact' ? 'Solid redaction covers pixels in the exported image.' : tool === 'crop' ? 'Drag to set the export crop.' : '')}</p>
         {autoSaveFailed && <button className="studio-tool" disabled={autoSaving} onClick={() => void close(true)}>Close without saving</button>}
-        <div className="studio-zoom">
-          <button aria-label="Zoom out" title="Zoom out" onClick={() => setZoom(Math.max(.1, scale / 1.25))} disabled={!image || scale <= .1}><Minus size={15} /></button>
-          <button onClick={() => setZoom(undefined)} disabled={!image} title="Fit to screen">Fit</button>
-          <span>{Math.round(scale * 100)}%</span>
-          <button aria-label="Zoom in" title="Zoom in" onClick={() => setZoom(Math.min(4, scale * 1.25))} disabled={!image || scale >= 4}><Plus size={15} /></button>
-        </div>
+        {output?.retainProjects && <div className="studio-project">
+          <label>Project name <input placeholder="Name this capture" value={projectTitle} maxLength={100} onChange={(event) => setProjectTitle(event.target.value)} /></label>
+          <button onClick={() => void keepProject()} disabled={!image || keeping || !!draft}>Save to History</button>
+        </div>}
       </footer>
     </main>
   )

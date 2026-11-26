@@ -1,5 +1,7 @@
 # Development plan
 
+The [1.0 review and release schedule](V1-RELEASE-REVIEW.th.md) proposes RC1 by 11 December 2026, a go/no-go review on 17 December and a conditional public release on 18 December.
+
 ## Post-audit release gates
 
 The 0.2.0 preview includes the work listed under the implementation audit. Promote it after a disposable Windows desktop confirms independent clipboard paste, advanced text input and multi-monitor scenarios, and a signed-build install, upgrade and removal pass. Record real latency, memory and reliability measurements with sample counts.

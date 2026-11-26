@@ -1,11 +1,11 @@
-import { paintMark, type Box, type ImageSize, type Mark } from './markup'
+import { paintMark, pointerStyles, type Box, type ImageSize, type Mark } from './markup'
 
 export type Document = { marks: Mark[]; crop?: Box }
 export type History = { past: Document[]; current: Document; future: Document[] }
 
 export const emptyHistory: History = { past: [], current: { marks: [] }, future: [] }
 
-const tools = new Set(['pen', 'rectangle', 'arrow', 'line', 'ellipse', 'highlighter', 'text', 'step', 'blur', 'mosaic', 'redact'])
+const tools = new Set(['pen', 'rectangle', 'arrow', 'line', 'ellipse', 'highlighter', 'text', 'step', 'pointer', 'blur', 'mosaic', 'redact'])
 const color = /^#[0-9a-f]{6}$/i
 
 export function restoreDocument(value: unknown, size: ImageSize): Document {
@@ -20,6 +20,7 @@ export function restoreDocument(value: unknown, size: ImageSize): Document {
       || !Number.isFinite(mark.width) || mark.width < 1 || mark.width > 2048
       || !Number.isFinite(mark.opacity) || mark.opacity < 0 || mark.opacity > 1
       || (mark.text !== undefined && typeof mark.text !== 'string')
+      || (mark.pointerStyle !== undefined && !pointerStyles.includes(mark.pointerStyle))
       || (mark.fontSize !== undefined && (!Number.isFinite(mark.fontSize) || mark.fontSize < 8 || mark.fontSize > 240))
       || (mark.background !== undefined && !color.test(mark.background))) throw invalid()
     if (mark.points.some((point) => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)

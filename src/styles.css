@@ -47,6 +47,26 @@ body {
 button { cursor: pointer; }
 button:disabled { opacity: .65; cursor: wait; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.choice-field { display: inline-flex; flex: none; }
+.choice-field .choice-trigger {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 32px; padding: 4px 9px; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 12px;
+}
+.choice-trigger:hover:not(:disabled), .choice-field:has(.choice-panel:popover-open) .choice-trigger { border-color: var(--accent); }
+.choice-panel {
+  position: fixed; inset: auto; margin: 0; width: 180px; max-height: min(45vh, 265px);
+  padding: 4px; overflow: auto; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--surface); color: var(--ink); box-shadow: 0 7px 24px #0004;
+}
+.choice-panel:popover-open { display: grid; gap: 2px; }
+.choice-panel button {
+  width: 100%; min-height: 30px; justify-content: flex-start; text-align: start;
+  padding: 5px 9px; border-radius: 5px; color: var(--ink); font-size: 13px; font-weight: 500;
+}
+.choice-panel button:hover, .choice-panel button[aria-pressed="true"] { background: var(--tint); color: var(--accent); }
+.choice-panel button:focus-visible { outline-offset: -2px; }
+.choice-trigger:focus:not(:focus-visible) { outline: none; }
 
 .content-width {
   width: min(800px, calc(100% - 64px));
@@ -75,8 +95,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
   letter-spacing: -.015em;
 }
 
-.settings-link {
+.page-nav {
+  display: flex;
+  gap: 3px;
   margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+}
+.settings-link {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -87,7 +115,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
   font-weight: 600;
 }
 .settings-link:hover { color: var(--accent); background: var(--tint); }
-.settings-link.adjacent-link { margin-left: 0; }
+.settings-link[aria-current="page"] { color: var(--accent); background: var(--tint); }
 .settings-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .dashboard {
   min-width: 0;
@@ -229,6 +257,7 @@ kbd {
 .settings-heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .settings-heading > svg { color: var(--accent); margin-top: 2px; flex: none; }
 .settings-heading h2 { font-size: 17px; line-height: 1.3; font-weight: 700; }
+.settings-heading h2:focus { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
 .settings-heading p { color: var(--muted); font-size: 13px; margin-top: 3px; }
 .shortcut-list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .shortcut-item + .shortcut-item { border-top: 1px solid var(--line); }
@@ -344,3 +373,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .capture-card { transition: none; }
 }
+
+.capture-options { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); }
+.capture-options label { color: var(--ink); font-weight: 600; }
+.capture-options > span { color: var(--muted); }

@@ -1,4 +1,5 @@
-export type Tool = 'pen' | 'rectangle' | 'arrow' | 'line' | 'ellipse' | 'highlighter' | 'text' | 'step' | 'blur' | 'mosaic' | 'redact'
+export type Tool = 'pen' | 'rectangle' | 'arrow' | 'line' | 'ellipse' | 'highlighter' | 'text' | 'step' | 'pointer' | 'blur' | 'mosaic' | 'redact'
+export const pointerStyles = ['arrow', 'click', 'hand', 'ibeam'] as const
 export type Point = { x: number; y: number }
 export type ImageSize = { width: number; height: number }
 export type Box = ImageSize & Point
@@ -16,6 +17,7 @@ export type Mark = {
   italic?: boolean
   align?: CanvasTextAlign
   background?: string
+  pointerStyle?: (typeof pointerStyles)[number]
 }
 type Geometry = Pick<Mark, 'tool' | 'points'>
 
@@ -39,12 +41,17 @@ export function boundsOf(points: Point[]): Box {
 
 export function selectionBox(mark: Mark): Box {
   const box = boundsOf(mark.points)
+  if (mark.tool === 'pointer') {
+    const { x, y } = mark.points[0]
+    const inset = mark.pointerStyle === 'click' ? mark.width * .24 + 3 : 3
+    return { x: x - inset, y: y - inset, width: mark.width * .75 + inset + 3, height: mark.width + inset + 3 }
+  }
   const padding = mark.tool === 'step' ? mark.width : Math.max(mark.width / 2, 3)
   return { x: box.x - padding, y: box.y - padding, width: box.width + padding * 2, height: box.height + padding * 2 }
 }
 
 export function visibleMark(mark: Geometry) {
-  if (['pen', 'highlighter', 'step'].includes(mark.tool)) return true
+  if (['pen', 'highlighter', 'step', 'pointer'].includes(mark.tool)) return true
   const { width, height } = boundsOf(mark.points)
   return ['arrow', 'line'].includes(mark.tool) ? width > 0 || height > 0 : width > 0 && height > 0
 }
@@ -55,6 +62,7 @@ export function translate(mark: Mark, dx: number, dy: number): Mark {
 
 export function resize(mark: Mark, target: Point): Mark {
   const box = boundsOf(mark.points)
+  if (mark.tool === 'pointer') return { ...mark, width: Math.max(8, Math.min(128, target.y - mark.points[0].y - 3)) }
   if (mark.tool === 'step') return { ...mark, width: Math.max(4, Math.hypot(target.x - box.x, target.y - box.y) / Math.SQRT2) }
   const width = Math.max(2, target.x - box.x)
   const height = Math.max(2, target.y - box.y)
@@ -128,6 +136,49 @@ export function paintMark(ctx: CanvasRenderingContext2D, mark: Mark) {
     case 'text':
       paintText(ctx, mark, box)
       break
+    case 'pointer': {
+      const size = mark.width
+      const { x, y } = first
+      ctx.lineWidth = Math.max(1, size * .075)
+      ctx.strokeStyle = '#151821'
+      if (mark.pointerStyle === 'hand' || mark.pointerStyle === 'ibeam') {
+        const points = mark.pointerStyle === 'hand'
+          ? [[.22, .69], [.12, .5], [.2, .44], [.31, .55], [.31, .08], [.37, 0],
+            [.45, .05], [.45, .36], [.51, .31], [.58, .37], [.64, .36], [.72, .45],
+            [.72, .67], [.62, .91], [.62, 1], [.32, 1], [.32, .88]]
+          : [[.13, .03], [.59, .03], [.59, .13], [.42, .13], [.42, .87], [.59, .87],
+            [.59, .97], [.13, .97], [.13, .87], [.3, .87], [.3, .13], [.13, .13]]
+        points.forEach(([px, py], index) => {
+          if (index === 0) ctx.moveTo(x + px * size, y + py * size)
+          else ctx.lineTo(x + px * size, y + py * size)
+        })
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+        break
+      }
+      if (mark.pointerStyle === 'click') {
+        ctx.arc(x, y, size * .24, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.strokeStyle = mark.color
+        ctx.lineWidth /= 2
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.strokeStyle = '#151821'
+        ctx.lineWidth *= 2
+      }
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + size * .72, y + size * .55)
+      ctx.lineTo(x + size * .44, y + size * .59)
+      ctx.lineTo(x + size * .59, y + size * .9)
+      ctx.lineTo(x + size * .43, y + size * .98)
+      ctx.lineTo(x + size * .28, y + size * .67)
+      ctx.lineTo(x, y + size * .87)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      break
+    }
     case 'step':
       ctx.arc(first.x, first.y, mark.width, 0, Math.PI * 2)
       ctx.fill()
@@ -165,13 +216,13 @@ export function paintMark(ctx: CanvasRenderingContext2D, mark: Mark) {
   ctx.restore()
 }
 
-export function decodeImage(packet: ArrayBuffer) {
-  if (packet.byteLength < 8) throw Error('The capture could not be decoded.')
-  const header = new DataView(packet)
+export function decodeImage(packet: ArrayBuffer, offset = 0) {
+  if (packet.byteLength - offset < 8) throw Error('The capture could not be decoded.')
+  const header = new DataView(packet, offset)
   const width = header.getUint32(0, true)
   const height = header.getUint32(4, true)
-  if (!width || !height || width * height * 4 !== packet.byteLength - 8) {
+  if (!width || !height || width * height * 4 !== packet.byteLength - offset - 8) {
     throw Error('The capture has invalid dimensions.')
   }
-  return { width, height, pixels: new Uint8ClampedArray(packet, 8) }
+  return { width, height, pixels: new Uint8ClampedArray(packet, offset + 8) }
 }

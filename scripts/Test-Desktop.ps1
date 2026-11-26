@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)] [string] $Executable,
     [ValidateRange(1, 1000)] [int] $Samples = 20,
+    [ValidateRange(0, 60)] [int] $IdleSettleSeconds = 0,
     [switch] $TestClipboard,
     [switch] $UseFunctionKeys
 )
@@ -27,6 +28,7 @@ public static class QaptureProbe {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out Point point);
@@ -125,7 +127,7 @@ function Start-RegionDrag([int] $X, [int] $Y, [int] $Width, [int] $Height) {
 function Complete-RegionDrag {
     [QaptureProbe]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Wait-For {
-        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture $([char]0x2014) Quick editor")
+        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture 0.2.4 $([char]0x2014) Annotation Editor")
         if ($window -ne [IntPtr]::Zero -and [QaptureProbe]::IsWindowVisible($window)) { $window }
     } 'the quick editor after mouse release'
 }
@@ -148,8 +150,10 @@ $regionKey = if ($UseFunctionKeys) { 0x78 } else { 0x41 }
 $fullKey = if ($UseFunctionKeys) { 0x79 } else { 0x53 }
 $modifiers = if ($UseFunctionKeys) { 6 } else { 1 }
 $previousDiagnostics = $env:QAPTURE_DIAGNOSTICS
+$previousWebViewProfile = $env:WEBVIEW2_USER_DATA_FOLDER
 $log = Join-Path ([IO.Path]::GetTempPath()) "qapture-desktop-$PID.jsonl"
 $env:QAPTURE_DIAGNOSTICS = $log
+$env:WEBVIEW2_USER_DATA_FOLDER = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../.local/qapture-webview-$PID"))
 $previousDpi = [QaptureProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $previousWindow = [QaptureProbe]::GetForegroundWindow()
 $previousPointer = New-Object QaptureProbe+Point
@@ -163,12 +167,13 @@ try {
     }
     $startup = [Diagnostics.Stopwatch]::StartNew()
     $app = Start-Process -FilePath $exe -PassThru
-    Wait-For { Read-Entries | Where-Object event -eq 'dashboard-ready' } 'dashboard rendering' 12000 | Out-Null
+    Wait-For { Read-Entries | Where-Object event -eq 'dashboard-ready' } 'dashboard rendering' 30000 | Out-Null
     $startup.Stop()
     $main = Wait-For { $app.Refresh(); if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $app.MainWindowHandle } } 'dashboard window'
     [QaptureProbe]::PostMessage($main, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    Wait-For { ![QaptureProbe]::IsWindowVisible($main) } 'close-to-tray' | Out-Null
+    Wait-For { ![QaptureProbe]::IsWindow($main) } 'dashboard destruction on close-to-tray' | Out-Null
 
+    if ($IdleSettleSeconds -gt 0) { Start-Sleep -Seconds $IdleSettleSeconds }
     $idleStart = @(Get-ProcessTree $app.Id)
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $cpuStart = @{}
@@ -190,6 +195,7 @@ try {
         $form.Bounds = $screen.Bounds
         $form.Text = 'Qapture test fixture'
         $form.BackColor = [Drawing.Color]::FromArgb(52, 81, 145)
+        $form.TopMost = $true
         $form.Show()
         $windows += $form
         "Display fixture: $($form.Bounds) at $([QaptureProbe]::GetDpiForWindow($form.Handle)) DPI"
@@ -207,6 +213,13 @@ try {
         $color = [QaptureProbe]::ScreenColor($menuX, $menuY)
         if ($color -ne 0x345191) { $color }
     } 'the fixture dropdown'
+    $regionX = $fixture.Left + 20
+    $regionY = $fixture.Top + 100
+    $regionWidth = [Math]::Min(1920, $fixture.Width - 40)
+    $regionHeight = [Math]::Min(1080, $fixture.Height - 120)
+    $shadeX = $regionX + 120
+    $shadeY = $regionY - 15
+    Wait-For { [QaptureProbe]::ScreenColor($shadeX, $shadeY) -eq 0x345191 } 'the solid fixture background before capture' | Out-Null
     $overlay = Open-Overlay -VisibleOnly
     $bounds = New-Object QaptureProbe+Bounds
     [QaptureProbe]::GetWindowRect($overlay, [ref]$bounds) | Out-Null
@@ -220,10 +233,6 @@ try {
     Start-Sleep -Milliseconds 100
     Assert ([QaptureProbe]::FindWindow('QaptureSelectionOverlay', 'Qapture region selection') -eq $overlay) 'Repeated hotkeys replaced the active overlay.'
 
-    $regionX = $fixture.Left + 20
-    $regionY = $fixture.Top + 100
-    $regionWidth = [Math]::Min(1920, $fixture.Width - 40)
-    $regionHeight = [Math]::Min(1080, $fixture.Height - 120)
     # Close the source popup after the snapshot so the observed pixel can only be from the overlay.
     $dropdown.Close()
     [Windows.Forms.Application]::DoEvents()
@@ -231,7 +240,7 @@ try {
     if ($UseFunctionKeys) {
         Wait-For { [QaptureProbe]::ScreenColor($menuX, $menuY) -eq $menuColor } 'the frozen dropdown pixel' | Out-Null
     }
-    Wait-For { [QaptureProbe]::ScreenColor(($regionX + 9), ($regionY - 15)) -eq 0x131e36 } 'the dimmed pixels outside the selection' | Out-Null
+    Wait-For { [QaptureProbe]::ScreenColor($shadeX, $shadeY) -eq 0x131e36 } 'the dimmed pixels outside the selection' | Out-Null
     Wait-For { [QaptureProbe]::GetForegroundWindow() -eq $overlay } 'selection keyboard focus' | Out-Null
     $editor = Complete-RegionDrag
     Wait-Reports 1
@@ -279,32 +288,47 @@ try {
         [QaptureProbe]::Tap(0x1b)
         Wait-Reports ($completed + $sample)
     }
-    $adjacent = $windows | Where-Object { $_.Right -eq $fixture.Left -and $_.Height -ge 240 } | Select-Object -First 1
+    $adjacent = $windows | Where-Object {
+        ($_.Right -eq $fixture.Left -or $_.Left -eq $fixture.Right) -and
+        ([Math]::Min($_.Bottom, $fixture.Bottom) - [Math]::Max($_.Top, $fixture.Top) -ge 240)
+    } | Select-Object -First 1
     if ($adjacent) {
         $sharedTop = [Math]::Max($adjacent.Top, $fixture.Top)
-        $sharedBottom = [Math]::Min($adjacent.Bottom, $fixture.Bottom)
-        if ($sharedBottom - $sharedTop -ge 240) {
-            $seam = $fixture.Left
-            $y = $sharedTop + 140
-            $adjacent.TopMost = $true
-            $fixture.TopMost = $true
-            [Windows.Forms.Application]::DoEvents()
-            [QaptureProbe]::DwmFlush() | Out-Null
-            $leftColor = [QaptureProbe]::ScreenColor(($seam - 20), ($y + 20))
-            $rightColor = [QaptureProbe]::ScreenColor(($seam + 20), ($y + 20))
-            Assert ($leftColor -eq 0x345191 -and $rightColor -eq 0x345191) 'The fixture was covered at the monitor seam.'
-            $null = Open-Overlay
-            Start-RegionDrag ($seam - 70) $y 140 60
-            Wait-For {
-                [QaptureProbe]::ScreenColor(($seam - 20), ($y + 20)) -eq $leftColor -and
-                [QaptureProbe]::ScreenColor(($seam + 20), ($y + 20)) -eq $rightColor
-            } 'a region spanning both displays' | Out-Null
-            $editor = Complete-RegionDrag
-            [QaptureProbe]::PostMessage($editor, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-            Wait-For { ![QaptureProbe]::IsWindowVisible($editor) } 'editor close after cross-monitor selection' | Out-Null
-            Wait-Reports ($completed + $Samples + 1)
-            'Passed: exact selection pixels across the physical monitor seam.'
-        }
+        $adjacentOnLeft = $adjacent.Right -eq $fixture.Left
+        $seam = if ($adjacentOnLeft) { $fixture.Left } else { $fixture.Right }
+        $expectedLeft = if ($adjacentOnLeft) { 0x916134 } else { 0x345191 }
+        $expectedRight = if ($adjacentOnLeft) { 0x345191 } else { 0x916134 }
+        $y = $sharedTop + 140
+        $adjacent.BackColor = [Drawing.Color]::FromArgb(145, 97, 52)
+        $adjacent.TopMost = $true
+        $fixture.TopMost = $true
+        [Windows.Forms.Application]::DoEvents()
+        [QaptureProbe]::DwmFlush() | Out-Null
+        $leftColor = [QaptureProbe]::ScreenColor(($seam - 20), ($y + 20))
+        $rightColor = [QaptureProbe]::ScreenColor(($seam + 20), ($y + 20))
+        Assert ($leftColor -eq $expectedLeft -and $rightColor -eq $expectedRight) 'The fixture colors did not reach the monitor seam.'
+        $null = Open-Overlay
+        $leftPointer = $seam - 160
+        $rightPointer = $seam + 30
+        [QaptureProbe]::SetPhysicalCursorPos($leftPointer, $y) | Out-Null
+        [QaptureProbe]::Tap(0x4d)
+        Wait-For { [QaptureProbe]::ScreenColor(($leftPointer + 72), ($y + 72)) -eq $leftColor } 'the magnifier on the left display' | Out-Null
+        [QaptureProbe]::SetPhysicalCursorPos($rightPointer, $y) | Out-Null
+        Wait-For { [QaptureProbe]::ScreenColor(($rightPointer + 72), ($y + 72)) -eq $rightColor } 'the magnifier on the right display' | Out-Null
+        [QaptureProbe]::Tap(0x4d)
+        'Passed: magnifier samples from both displays.'
+        Start-RegionDrag ($seam - 70) $y 140 60
+        Wait-For {
+            [QaptureProbe]::ScreenColor(($seam - 20), ($y + 20)) -eq $leftColor -and
+            [QaptureProbe]::ScreenColor(($seam + 20), ($y + 20)) -eq $rightColor
+        } 'a region spanning both displays' | Out-Null
+        $editor = Complete-RegionDrag
+        [QaptureProbe]::PostMessage($editor, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        Wait-For { ![QaptureProbe]::IsWindowVisible($editor) } 'editor close after cross-monitor selection' | Out-Null
+        Wait-Reports ($completed + $Samples + 1)
+        'Passed: exact selection pixels across the physical monitor seam.'
+    } else {
+        'Skipped: no horizontal monitor seam with 240 overlapping physical pixels.'
     }
     $entries = @(Read-Entries)
     $warm = @($entries | Where-Object outcome -eq 'cancelled' | Select-Object -First $Samples | ForEach-Object overlayMs | Sort-Object)
@@ -331,5 +355,6 @@ try {
     [QaptureProbe]::SetForegroundWindow($previousWindow) | Out-Null
     [QaptureProbe]::SetThreadDpiAwarenessContext($previousDpi) | Out-Null
     $env:QAPTURE_DIAGNOSTICS = $previousDiagnostics
+    $env:WEBVIEW2_USER_DATA_FOLDER = $previousWebViewProfile
     "Timing log: $log"
 }

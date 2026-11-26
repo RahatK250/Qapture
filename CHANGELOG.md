@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.2.4 preview
+
+- Kept Capture, History and Settings in fixed positions and identified the active page. History explains how to save the first project and refreshes after a project is kept.
+- Added a Windows folder picker in Image export. Users can type or browse and then save their preferences. Save as can open even when a previously configured starting folder is unavailable.
+- Exposed Ctrl+C on the wide editor, distinguished the pointer and redaction icons, and allowed configuring text styles before placing text.
+
+## 0.2.3 preview
+
+- Opened the editor at a wider size and styled dropdowns, text fields, and keyboard focus for both themes.
+- Added hand and typing cursor annotations. Presets now belong to a tool, with earlier presets available for reuse.
+
+## 0.2.2 preview
+
+- Organized Settings into History, Image export, and Startup cards. Added a permanent Project name label and a close control for the preset panel.
+
+## 0.2.1 preview
+
+- Persisted region adjustment across the dashboard, keyboard shortcut, and tray. Added a hint explaining when the editor opens.
+- Replaced the native preset dropdown with a themed list and color swatches. Separated editing controls from the project bar and added the version to the main window titles.
+
+- Widened Project name and moved preset management into a floating panel with visible selection, apply, and delete.
+
+- Split History and Settings, added annotated previews and optional 1-, 7-, and 30-day expiration, removed capture delay, and added editable mouse pointers.
+
+- Made Shortcuts focus and highlight the keyboard shortcut settings. Clarified what History stores.
+
+- Prevented the dashboard's Windows hide animation from appearing in captures started from the dashboard.
+
+- Moved annotation tools to a left rail and undo, redo and zoom above the canvas.
+- Enabled Ctrl+C across the Annotation Editor after the image loads, while preserving text copy in editable fields.
+- Restored the most recently chosen annotation tool when the editor reopens.
+
 ## 0.2.0 — Windows preview
 
 - Added visible-window capture, delayed capture, optional region adjustment, and a pixel magnifier.

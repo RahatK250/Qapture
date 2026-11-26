@@ -4,7 +4,7 @@ import { AppWindow, ArrowRight, Check, History as HistoryIcon, Keyboard, Monitor
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import icon from '../src-tauri/icons/icon.ico?url'
 import { bindingFor, captureModes, keycaps, shortcutModes, type CaptureMode, type ShortcutStatus } from './shortcuts'
-import { History } from './History'
+import { History, StorageSettings } from './History'
 
 type CaptureReport = {
   outcome: 'copied' | 'cancelled' | 'editing' | 'error'
@@ -18,6 +18,7 @@ type DashboardInfo = {
   phase: 'idle' | 'capturing' | 'selecting' | 'editing' | 'exporting'
   last: CaptureReport | null
   history_requested: boolean
+  adjust_region: boolean
 }
 
 const actions = {
@@ -26,6 +27,12 @@ const actions = {
   window: { title: 'Capture a window', detail: 'Pick a visible window', setting: 'Window capture', icon: AppWindow },
   history: { setting: 'Capture history' },
 }
+
+const pages = [
+  { id: 'capture', label: 'Capture', icon: Scan },
+  { id: 'history', label: 'History', icon: HistoryIcon },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
+] as const
 
 function Keys({ binding }: { binding: string }) {
   return <span className="keys">{keycaps(binding).map((key, index) => <kbd key={index}>{key}</kbd>)}</span>
@@ -40,9 +47,8 @@ export function App() {
   const [shortcutError, setShortcutError] = useState('')
   const [shortcutNotice, setShortcutNotice] = useState('')
   const [capturePending, setCapturePending] = useState(false)
-  const [delaySeconds, setDelaySeconds] = useState(0)
-  const [adjust, setAdjust] = useState(false)
-  const [view, setView] = useState<'capture' | 'history'>('capture')
+  const [adjustPending, setAdjustPending] = useState(false)
+  const [view, setView] = useState<'capture' | 'history' | 'settings'>('capture')
   const editButtons = useRef<Partial<Record<CaptureMode, HTMLButtonElement | null>>>({})
   const shortcutRecorder = useRef<HTMLButtonElement>(null)
   const shortcutEditor = useRef<HTMLFormElement>(null)
@@ -110,11 +116,24 @@ export function App() {
     setShortcutNotice('')
     setCapturePending(true)
     try {
-      await invoke('start_capture', { mode, options: { delaySeconds, adjust } })
+      await invoke('start_capture', { mode })
     } catch (problem) {
       setError(String(problem))
     } finally {
       setCapturePending(false)
+    }
+  }
+
+  async function setRegionAdjustment(enabled: boolean) {
+    setAdjustPending(true)
+    setError('')
+    try {
+      const adjust_region = await invoke<boolean>('set_region_adjustment', { enabled })
+      setInfo((previous) => previous && { ...previous, adjust_region })
+    } catch (problem) {
+      setError(String(problem))
+    } finally {
+      setAdjustPending(false)
     }
   }
 
@@ -173,7 +192,7 @@ export function App() {
   const busy = Boolean(info && info.phase !== 'idle')
   const last = info?.last
   const editingCapture = info?.phase === 'editing'
-  const status = error || (editingCapture ? 'Capture open in Quick editor' : busy ? 'Capture in progress…' : last?.message)
+  const status = error || (editingCapture ? 'Capture open in Annotation Editor' : busy ? 'Capture in progress…' : last?.message)
 
   return (
     <div className="dashboard-shell">
@@ -181,18 +200,18 @@ export function App() {
         <div className="brand content-width">
           <img src={icon} alt="" width="28" height="28" />
           <span>Qapture</span>
-          {view === 'capture' ? <>
-            <a className="settings-link" href="#shortcuts-heading"><Settings2 size={16} aria-hidden="true" /> Shortcuts</a>
-            <button className="settings-link adjacent-link" disabled={busy || pendingShortcut !== undefined} onClick={() => {
-              setRecording(undefined)
-              setView('history')
-            }}><HistoryIcon size={16} aria-hidden="true" /> History</button>
-          </> : <button className="settings-link" onClick={() => setView('capture')}><Scan size={16} aria-hidden="true" /> Capture</button>}
+          <nav className="page-nav" aria-label="Main navigation">
+            {pages.map(({ id, label, icon: Icon }) => <button key={id} type="button" className="settings-link"
+              aria-current={view === id ? 'page' : undefined} disabled={busy || pendingShortcut !== undefined}
+              onClick={() => { setRecording(undefined); setView(id) }}>
+              <Icon size={16} aria-hidden="true" /> {label}
+            </button>)}
+          </nav>
         </div>
       </header>
 
       <main className="dashboard">
-        {view === 'history' ? <History /> : <>
+        {view === 'history' ? <History /> : view === 'settings' ? <StorageSettings /> : <>
         <section aria-labelledby="capture-heading">
           <div className="capture-hero">
             <div className="hero-copy">
@@ -210,7 +229,7 @@ export function App() {
               const ActionIcon = action.icon
               const active = shortcuts?.[`${mode}Active`]
               return (
-                <button key={mode} className={`capture-card ${mode}`} disabled={!info || busy || capturePending || recording !== undefined}
+                <button key={mode} className={`capture-card ${mode}`} disabled={!info || busy || capturePending || adjustPending || recording !== undefined}
                   onClick={() => void capture(mode)}>
                   <span className="action-icon"><ActionIcon size={22} aria-hidden="true" /></span>
                   <span className="action-copy">
@@ -226,10 +245,9 @@ export function App() {
             })}
           </div>
           <div className="capture-options">
-            <label>Delay <select value={delaySeconds} onChange={(event) => setDelaySeconds(+event.target.value)}>
-              <option value={0}>None</option><option value={3}>3 seconds</option><option value={5}>5 seconds</option><option value={10}>10 seconds</option>
-            </select></label>
-            <label><input type="checkbox" checked={adjust} onChange={(event) => setAdjust(event.target.checked)} /> Adjust region before editing</label>
+            <label><input type="checkbox" checked={Boolean(info?.adjust_region)} disabled={!info || adjustPending || busy || capturePending} aria-describedby="region-adjustment-hint"
+              onChange={(event) => void setRegionAdjustment(event.target.checked)} /> Adjust region before editing</label>
+            <span id="region-adjustment-hint">{info?.adjust_region ? 'Move or resize, then press Enter.' : 'Release the mouse to open the editor.'}</span>
           </div>
         </section>
 
@@ -237,7 +255,7 @@ export function App() {
           <div className="settings-heading">
             <Keyboard size={20} aria-hidden="true" />
             <div>
-              <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+              <h2 id="shortcuts-heading" tabIndex={-1}>Keyboard shortcuts</h2>
               <p>Shortcuts work even when this window is closed.</p>
             </div>
           </div>

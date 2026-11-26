@@ -29,6 +29,7 @@ struct DashboardInfo {
     phase: Phase,
     last: Option<Report>,
     history_requested: bool,
+    adjust_region: bool,
 }
 
 #[tauri::command]
@@ -37,12 +38,14 @@ async fn dashboard_info(
     sessions: State<'_, Sessions>,
     diagnostics: State<'_, Diagnostics>,
     history_request: State<'_, dashboard::HistoryRequest>,
+    storage: State<'_, storage::Storage>,
 ) -> Result<DashboardInfo, String> {
     Ok(DashboardInfo {
         shortcuts: shortcuts.status(),
         phase: sessions.phase(),
         last: diagnostics.latest(),
         history_requested: history_request.take(),
+        adjust_region: storage.preferences().adjust_region,
     })
 }
 
@@ -52,12 +55,8 @@ fn dashboard_ready(diagnostics: State<'_, Diagnostics>) {
 }
 
 #[tauri::command]
-fn start_capture(
-    app: AppHandle,
-    mode: Mode,
-    options: Option<session::CaptureOptions>,
-) -> Result<(), String> {
-    session::start(&app, mode, true, true, options.unwrap_or_default())
+fn start_capture(app: AppHandle, mode: Mode) -> Result<(), String> {
+    session::start(&app, mode, true, true)
 }
 
 #[tauri::command]
@@ -128,6 +127,7 @@ fn main() {
             let store = settings::Store::new(&app.path().app_config_dir()?);
             app.manage(Shortcuts::new(store));
             app.manage(storage::Storage::new(app.path().app_local_data_dir()?));
+            storage::schedule_expiration(app.handle().clone());
             app.state::<Shortcuts>().initialize(app.handle());
             tray::install(app)?;
             if !std::env::args_os().any(|arg| arg == "--tray") {
@@ -147,12 +147,15 @@ fn main() {
             editor::load_edit_image,
             editor::copy_edited_image,
             export::save_edited_image,
+            export::choose_export_folder,
             export::save_to_export_folder,
             export::auto_save_image,
             editor::load_edit_document,
             storage::output_preferences,
             storage::set_output_preferences,
+            storage::set_region_adjustment,
             storage::list_projects,
+            storage::load_project_preview,
             storage::keep_project,
             storage::delete_project,
             storage::clear_projects,

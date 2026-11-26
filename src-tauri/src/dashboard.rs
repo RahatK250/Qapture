@@ -1,8 +1,34 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{AppHandle, Manager, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 
 use crate::session::{self, Phase, Sessions};
+
+pub fn hide_for_capture(window: &WebviewWindow) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+    let disabled = 1_i32;
+    // A hidden HWND can still appear in BitBlt while DWM animates it out.
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            hwnd.0 as _,
+            DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+            (&disabled as *const i32).cast(),
+            size_of::<i32>() as u32,
+        )
+    };
+    if result < 0 {
+        return Err(format!(
+            "Could not disable dashboard transitions (HRESULT {result:#x})."
+        ));
+    }
+    window.hide().map_err(|error| error.to_string())?;
+    // The visibility query runs after the queued hide on the window thread.
+    if window.is_visible().map_err(|error| error.to_string())? {
+        return Err("The dashboard is still visible.".into());
+    }
+    Ok(())
+}
 
 #[derive(Default)]
 pub struct HistoryRequest(AtomicBool);

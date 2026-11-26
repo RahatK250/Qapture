@@ -3,7 +3,7 @@ use std::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ use crate::{
     diagnostics::{Diagnostics, Report, milliseconds},
     editor,
     native::{clipboard, overlay, screen},
+    storage::Storage,
 };
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq, Serialize)]
@@ -24,13 +25,6 @@ pub enum Mode {
     Full,
     Window,
     History,
-}
-
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct CaptureOptions {
-    pub adjust: bool,
-    pub delay_seconds: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -139,7 +133,7 @@ pub fn notify(app: &AppHandle) {
 }
 
 pub fn start_background(app: &AppHandle, mode: Mode, settle_desktop: bool) {
-    if let Err(message) = start(app, mode, false, settle_desktop, CaptureOptions::default())
+    if let Err(message) = start(app, mode, false, settle_desktop)
         && message != BUSY
     {
         app.state::<Diagnostics>().record(Report {
@@ -157,25 +151,23 @@ pub fn start(
     mode: Mode,
     hide_dashboard: bool,
     settle_desktop: bool,
-    options: CaptureOptions,
 ) -> Result<(), String> {
     if mode == Mode::History {
         dashboard::request_history(app);
         return Ok(());
     }
-    if options.delay_seconds > 10 {
-        return Err("Capture delay must be between 0 and 10 seconds.".into());
-    }
     let started = Instant::now();
+    let adjust = mode == Mode::Region && app.state::<Storage>().preferences().adjust_region;
     let dashboard = hide_dashboard
         .then(|| app.get_webview_window("main"))
         .flatten();
     let sessions = app.state::<Sessions>();
     sessions.acquire()?;
     if let Some(window) = &dashboard
-        && let Err(error) = window.hide()
+        && let Err(error) = dashboard::hide_for_capture(window)
     {
         sessions.release();
+        let _ = window.show();
         return Err(format!("Could not hide Qapture before capture ({error})."));
     }
     let worker_dashboard = dashboard.clone();
@@ -192,24 +184,13 @@ pub fn start(
                 clipboard_ms: None,
                 message: "Capture cancelled.".into(),
             };
-            let deadline = Instant::now() + Duration::from_secs(options.delay_seconds.into());
-            while Instant::now() < deadline && !sessions.cancelled.load(Ordering::Acquire) {
-                std::thread::sleep(
-                    Duration::from_millis(20)
-                        .min(deadline.saturating_duration_since(Instant::now())),
-                );
-            }
             match run(
                 &app_worker,
                 &sessions,
                 mode,
                 settle_desktop,
-                if options.delay_seconds == 0 {
-                    started
-                } else {
-                    Instant::now()
-                },
-                options.adjust,
+                started,
+                adjust,
                 &mut report,
             ) {
                 Ok(Outcome::Edited(image)) => {

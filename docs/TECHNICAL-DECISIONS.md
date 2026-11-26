@@ -28,16 +28,30 @@ Preserve saved shortcuts on startup conflicts. User-initiated recovery retries t
 
 ## Selection and quick editor
 
+Store region adjustment with local preferences. The native capture coordinator reads the saved setting for all region triggers so closing or recreating the dashboard cannot change selection behavior.
+
+Identify presets by tool and name. Older presets have no tool metadata, so keep them available in an earlier-presets group and let users save a copy for the active tool.
+
+For dashboard capture buttons, disable DWM transitions on the dashboard before hiding it, confirm that Windows reports it hidden, then flush the compositor before sampling the desktop. This prevents the closing animation from appearing in the frozen frame.
+
 Paint the backdrop from a pre-dimmed GDI bitmap and paint the selection from the original snapshot. This gives the same dimming across monitors and keeps the selected pixels unchanged. Crop on pointer release and pass only the crop through Tauri's binary IPC to an editor-only capability. Use a second Canvas 2D layer for vector marks and keep the original pixels separately. Reuse the native Windows clipboard path for the composited image.
 
 ## Editable documents and export
 
 Represent marks with IDs, source-image coordinates, and properties. Store immutable document changes for undo and redo. The visible canvas composites onto a separate bitmap. Copy, file export, and pin render a flattened result at native resolution. The UI owns selection and crop outlines, so those overlays stay out of the export. Solid fills write opaque pixels across integer pixel bounds.
 
-Window capture selects a visible rectangle in the same frozen desktop snapshot using the Windows z-order. The capture session keeps a lease during the delay, selection and editing. The standard region path still opens the editor on mouse release. The adjustment option adds move, resize and confirmation to the native overlay.
+The editor window handles Ctrl+C after the image loads, including when focus is outside the canvas. Editable fields and IME composition retain normal text keyboard behavior. The shortcut and Copy image button use the same native export path.
+
+Window capture selects a visible rectangle in the same frozen desktop snapshot using the Windows z-order. The capture session keeps a lease during capture, selection and editing. The standard region path still opens the editor on mouse release. The adjustment option adds move, resize and confirmation to the native overlay.
 
 Export PNG, JPG or WebP using WebView2 encoding and pass final bytes to scoped Rust commands. Use a dedicated Windows COM thread for the native save picker. Configured-folder exports write to unique temporary files and then rename them. Retained Qapture projects are opt-in local files with a JSON annotation header and the original pixel packet. The History UI exposes clearing and warns that editable files contain original pixels.
 
 ## Alternative stack
 
 If measured WebView2 overhead or window lifecycle behavior blocks agreed targets, compare C# with WPF and Win32 interop using the same fixture. WPF could replace the dashboard and editor host and would still need native capture, DPI, and clipboard integration. Switching the primary stack requires Product Owner approval.
+
+History previews are composed in local memory from the saved project, including annotations and crop. Existing project files keep their format. Expiration is opt-in, uses the project creation timestamp, and targets valid Qapture project files only.
+
+## 0.2.4 navigation and local output
+
+The editable project writer emits a payload-free event to the dashboard after a successful write. A mounted History view subscribes before fetching its initial list and ignores superseded reads. Thumbnails stay on demand. The folder picker uses the existing Windows Shell COM dependency on a dedicated STA thread, owned by the dashboard. Selecting a directory edits the Settings draft. Saving the draft persists the path. The new command is scoped to the dashboard capability.
