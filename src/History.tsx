@@ -132,12 +132,14 @@ export function History() {
     </div>
     {clear && <div className="history-confirm" role="alert">
       <p>Delete all editable project files on this device?</p>
-      <button className="shortcut-button" onClick={() => setClear(false)}>Cancel</button>
-      <button className="shortcut-button" disabled={busy} onClick={() => void perform(async () => {
-        await invoke('clear_projects')
-        setItems([])
-        setClear(false)
-      })}>Delete all</button>
+      <div className="history-confirm-actions">
+        <button className="shortcut-button" onClick={() => setClear(false)}>Cancel</button>
+        <button className="shortcut-button history-delete-all" disabled={busy} onClick={() => void perform(async () => {
+          await invoke('clear_projects')
+          setItems([])
+          setClear(false)
+        })}>Delete all</button>
+      </div>
     </div>}
     <ul className="history-list">
       {visible.map((item) => <li key={item.id}>

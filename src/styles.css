@@ -66,6 +66,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 }
 .choice-panel button:hover, .choice-panel button[aria-pressed="true"] { background: var(--tint); color: var(--accent); }
 .choice-panel button:focus-visible { outline-offset: -2px; }
+.choice-panel .choice-action { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid var(--line); margin-top: 3px; }
+.choice-action kbd { white-space: nowrap; padding: 2px 4px; }
 .choice-trigger:focus:not(:focus-visible) { outline: none; }
 
 .content-width {

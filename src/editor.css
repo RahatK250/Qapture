@@ -26,12 +26,11 @@
 .studio-properties { background: var(--inset); gap: 7px 13px; }
 .studio-properties:empty { display: none; }
 .studio-properties label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
-.studio-properties :is(input, textarea, select) { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); accent-color: var(--primary); }
-.studio-properties :is(select, input[type="number"], textarea) { padding: 4px 6px; color: var(--ink); font-size: 13px; }
+.studio-properties :is(input, select) { border: 1px solid var(--line); border-radius: 5px; background: var(--surface); accent-color: var(--primary); }
+.studio-properties :is(select, input[type="number"]) { padding: 4px 6px; color: var(--ink); font-size: 13px; }
 .studio-properties input[type="number"] { width: 64px; }
 .studio-properties input[type="range"] { width: 64px; }
 .studio-properties input[type="color"] { width: 28px; height: 25px; padding: 2px; }
-.studio-properties textarea { flex: 1 0 100%; resize: vertical; min-height: 48px; max-height: 100px; }
 .studio-history { display: flex; }
 .studio-object-actions { display: flex; flex-wrap: wrap; }
 .studio-project { display: flex; gap: 4px; margin-left: auto; max-width: 100%; min-width: 0; }
@@ -69,6 +68,12 @@
 .studio-workspace { min-width: 100%; min-height: 100%; width: max-content; display: grid; place-items: center; color: #dfd9ef; font-size: 13px; }
 .studio-stage { position: relative; box-shadow: 0 11px 42px #0005; outline: 1px solid #ffffff26; overflow: hidden; }
 .studio-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.studio-inline-text {
+  position: absolute; display: block; min-width: 0; min-height: 0; margin: 0; padding: 0; resize: none;
+  border: 0; outline: 1px solid var(--focus); outline-offset: -1px; border-radius: 0;
+  background: transparent; caret-color: var(--focus); scrollbar-width: none;
+}
+.studio-inline-text::placeholder { color: inherit; opacity: .8; }
 .studio-markup { cursor: crosshair; touch-action: none; }
 .studio-markup[data-tool="select"] { cursor: default; }
 .studio-markup:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -111,8 +116,8 @@
 .studio-legacy-presets summary { cursor: pointer; }
 .studio-legacy-presets .studio-preset-actions { margin-block-start: 6px; justify-content: space-between; }
 .studio-choice-row { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-.studio :is(input:not([type="color"], [type="range"], [type="checkbox"]), textarea) {
+.studio input:not([type="color"], [type="range"], [type="checkbox"]) {
   min-height: 32px; padding: 5px 9px; border: 1px solid var(--line);
   border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 13px;
 }
-.studio :is(input, textarea):focus, .history-settings input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.studio input:focus, .history-settings input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }

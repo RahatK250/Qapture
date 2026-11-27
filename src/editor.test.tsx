@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from './Editor'
 import { defaults, EditorProperties } from './EditorProperties'
 
-it('offers font and size before placing text and opens text entry only for an existing mark', () => {
-  const markup = renderToStaticMarkup(<EditorProperties tool="text" values={defaults} onChange={() => {}} onText={() => {}} />)
+it('offers font and size in the properties without a separate text entry field', () => {
+  const markup = renderToStaticMarkup(<EditorProperties tool="text" values={defaults} onChange={() => {}} />)
   expect(markup).toContain('Font: Segoe UI')
   expect(markup).toContain('max="240"')
   expect(markup).not.toContain('Stroke')

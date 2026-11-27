@@ -1,5 +1,13 @@
 # Technical decisions
 
+## File publication and close ordering
+
+Use a uniquely created temporary file on the destination volume, flush its contents, then persist it with overwrite permission for an explicit Save as. Generated filenames use no-clobber publication. Editor close reads current storage preferences, shares an in-flight preference read, and waits for the original image and restored marks before Auto Save. Failure keeps the window open with retry through Close or an explicit discard action.
+
+## Inline text editing
+
+Use a native textarea positioned in the stage using the mark bounds and the editor zoom. Preserve marking and export through the Canvas renderer. An edit commits once to the existing document history, with provisional text held in the input. Saving or closing consumes the current text first. Older editable project files use their existing text geometry and style.
+
 ## Tauri shell and native capture surface
 
 Keep Tauri 2 with React, TypeScript, Vite and Rust. A native monitor-aware overlay displays the captured frame directly on the capture worker. This avoids encoding the desktop and transferring it through WebView2 before selection. Close the dashboard's WebView when the user dismisses it to reduce tray memory. Create another WebView when the user reopens the dashboard. The preliminary hidden-WebView implementation measured 375 MiB of combined working set on the test workstation.

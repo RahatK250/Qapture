@@ -3,8 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ArrowDownToLine, ArrowUpRight, Blend, Circle, Clipboard, Crop, Grid2X2, Hash, Highlighter, Minus, MousePointerClick, MousePointer2, Pencil, Pin, Plus, RectangleHorizontal, Redo2, Square, Type, Undo2, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import icon from '../src-tauri/icons/icon.ico?url'
-import { boundsOf, decodeImage, imagePoint, inside, resize, selectionBox, translate, visibleMark, type ImageSize, type Mark, type Point, type Tool } from './markup'
-import { commit, compose, emptyHistory, encode, imagePacket, imagePixels, redo, renderDocument, restoreDocument, undo, type Document } from './editor-document'
+import { boundsOf, decodeImage, defaultFontSize, imagePoint, inside, resize, selectionBox, textFont, textInset, textLineHeight, translate, visibleMark, type ImageSize, type Mark, type Point, type Tool } from './markup'
+import { applyTextEdit, commit, compose, emptyHistory, encode, imagePacket, imagePixels, redo, renderDocument, restoreDocument, undo, type Document } from './editor-document'
 import { defaults, EditorProperties, type Properties } from './EditorProperties'
 import { ChoiceField } from './ChoiceField'
 import type { OutputPreferences } from './History'
@@ -29,6 +29,8 @@ const tools = [
 ] as const
 
 type Gesture = { pointer: number; start: Point; action: 'draw' | 'move' | 'resize' | 'crop'; original: Mark; mark: Mark }
+type TextEntry = { mark: Mark; isNew: boolean }
+type SavedProject = { title: string; document: unknown }
 const preferencesKey = 'qapture.editor.tools'
 const presetsKey = 'qapture.editor.presets'
 const lastToolKey = 'qapture.editor.last-tool'
@@ -59,11 +61,13 @@ export function Editor() {
   const [history, setHistory] = useState(emptyHistory)
   const [selectedId, setSelectedId] = useState<string>()
   const [draft, setDraft] = useState<Gesture>()
+  const [textEntry, setTextEntry] = useState<TextEntry>()
   const [available, setAvailable] = useState<ImageSize>({ width: 0, height: 0 })
   const [zoom, setZoom] = useState<number>()
   const [mime, setMime] = useState('image/png')
   const [output, setOutput] = useState<OutputPreferences>()
   const [projectTitle, setProjectTitle] = useState('')
+  const [reopened, setReopened] = useState(false)
   const [keeping, setKeeping] = useState(false)
   const [autoSaving, setAutoSaving] = useState(false)
   const [autoSaveFailed, setAutoSaveFailed] = useState(false)
@@ -74,44 +78,64 @@ export function Editor() {
   const [presetName, setPresetName] = useState('')
   const [presetChoices, setPresetChoices] = useState<Partial<Record<EditorTool, string>>>({})
   const presetPanel = useRef<HTMLDivElement>(null)
-  const opening = useRef<Promise<{ capture: ReturnType<typeof decodeImage>; restored: Document }> | null>(null)
+  const opening = useRef<Promise<{ capture: ReturnType<typeof decodeImage>; restored: Document; title?: string }> | null>(null)
+  const preferencesRequest = useRef<Promise<OutputPreferences> | null>(null)
   const editor = useRef<HTMLElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
   const source = useRef<HTMLCanvasElement | null>(null)
   const preview = useRef<HTMLCanvasElement>(null)
   const gesture = useRef<Gesture | null>(null)
-  const typing = useRef(false)
+  const textInput = useRef<HTMLTextAreaElement>(null)
+  const activeText = useRef<TextEntry>(undefined)
   const closeRequest = useRef<() => void>(() => undefined)
   const closeActive = useRef(false)
 
   const doc = history.current
   const selected = doc.marks.find((item) => item.id === selectedId)
   const activeMark = draft && (draft.action === 'move' || draft.action === 'resize') ? draft.mark : selected
-  const propertyTool = selected?.tool ?? tool
+  const propertyTool = textEntry?.mark.tool ?? selected?.tool ?? tool
   const toolPresets = presets.filter((preset) => preset.tool === propertyTool)
   const legacyPresets = presets.filter((preset) => preset.tool === undefined)
   const chosenPreset = toolPresets.find(({ name }) => name === presetChoices[propertyTool])?.name ?? ''
   const standard = propertyTool === 'highlighter' ? { ...defaults, color: '#ffdc29', width: 22, opacity: .4 }
     : propertyTool === 'pointer' ? { ...defaults, color: '#ffffff', width: 30 } : defaults
   const props = { ...standard, ...preferences[propertyTool] }
-  const values = selected ?? props
+  const values = textEntry?.mark ?? selected ?? props
   const fit = image ? Math.min(1, available.width / image.width, available.height / image.height) : 0
   const scale = zoom ?? fit
+
+  function readOutputPreferences() {
+    preferencesRequest.current ??= invoke<OutputPreferences>('output_preferences')
+      .finally(() => { preferencesRequest.current = null })
+    return preferencesRequest.current
+  }
 
   useEffect(() => {
     let active = true
     opening.current ??= Promise.all([
       invoke<ArrayBuffer>('load_edit_image').then(decodeImage),
-      invoke<unknown>('load_edit_document'),
-    ]).then(([capture, data]) => ({ capture, restored: restoreDocument(data, capture) }))
-    void opening.current.then(({ capture, restored }) => {
+      invoke<SavedProject | null>('load_edit_document'),
+    ]).then(([capture, project]) => {
+      const restored = restoreDocument(project?.document ?? null, capture)
+      const canvas = document.createElement('canvas')
+      canvas.width = capture.width
+      canvas.height = capture.height
+      const context = canvas.getContext('2d')
+      if (!context) throw Error('Could not prepare the capture for editing.')
+      context.putImageData(new ImageData(capture.pixels, capture.width, capture.height), 0, 0)
+      source.current = canvas
+      return { capture, restored, title: project?.title }
+    })
+    void opening.current.then(({ capture, restored, title }) => {
       if (!active) return
+      setProjectTitle(title ?? '')
+      setReopened(title !== undefined)
       setHistory({ ...emptyHistory, current: restored })
       setImage(capture)
     }).catch((problem) => {
       if (active) setError(String(problem))
     })
-    void invoke<OutputPreferences>('output_preferences').then((prefs) => {
+    void readOutputPreferences().then((prefs) => {
       if (active) setOutput(prefs)
     }).catch((problem) => { if (active) setError(String(problem)) })
     return () => { active = false }
@@ -165,23 +189,22 @@ export function Editor() {
   }, [])
 
   useLayoutEffect(() => {
-    if (!image) return
-    const canvas = document.createElement('canvas')
-    canvas.width = image.width
-    canvas.height = image.height
-    const context = canvas.getContext('2d')
-    if (!context) return
-    context.putImageData(new ImageData(image.pixels, image.width, image.height), 0, 0)
-    source.current = canvas
-  }, [image])
+    if (!image || !source.current || !preview.current) return
+    let marks = doc.marks.map((mark) => {
+      if (textEntry?.mark.id === mark.id) return { ...mark, text: '' }
+      return draft?.mark.id === mark.id ? draft.mark : mark
+    })
+    if (draft?.action === 'draw') marks = [...marks, draft.mark]
+    if (textEntry?.isNew && textEntry.mark.background) marks = [...marks, textEntry.mark]
+    renderDocument(preview.current, source.current, marks)
+  }, [image, doc.marks, draft, textEntry])
 
   useLayoutEffect(() => {
-    if (!image || !source.current || !preview.current) return
-    const marks = draft?.action === 'draw' ? [...doc.marks, draft.mark] : doc.marks.map(
-      (mark) => draft?.mark.id === mark.id ? draft.mark : mark,
-    )
-    renderDocument(preview.current, source.current, marks)
-  }, [image, doc.marks, draft])
+    const input = textInput.current
+    if (!textEntry || !input) return
+    input.focus({ preventScroll: true })
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [textEntry])
 
   function edit(update: (previous: Document) => Document) {
     setHistory((previous) => commit(previous, update(previous.current)))
@@ -201,12 +224,13 @@ export function Editor() {
   function start(event: PointerEvent<HTMLCanvasElement>) {
     if (!image || event.button !== 0 || gesture.current || exporting || document.querySelector('.choice-panel:popover-open, #editor-presets:popover-open')) return
     const point = pointFor(event)
+    const current = finishText()
     let action: Gesture['action'] = 'draw'
     let mark: Mark
     if (tool === 'select') {
       const bounds = selected && selectionBox(selected)
       const onHandle = bounds && Math.hypot(point.x - bounds.x - bounds.width, point.y - bounds.y - bounds.height) < 14 / scale
-      const item = onHandle ? selected : [...doc.marks].reverse().find((entry) => inside(point, selectionBox(entry), 4 / scale))
+      const item = onHandle ? selected : [...current.marks].reverse().find((entry) => inside(point, selectionBox(entry), 4 / scale))
       setSelectedId(item?.id)
       if (!item) return
       mark = item
@@ -264,24 +288,52 @@ export function Editor() {
       return
     }
     if (action !== 'draw') {
-      if (!wasClick) edit((previous) => ({ ...previous, marks: previous.marks.map((entry) => entry.id === mark.id ? mark : entry) }))
+      if (!wasClick) edit((previous) => ({
+        ...previous,
+        marks: previous.marks.map((entry) => entry.id === mark.id ? { ...entry, points: mark.points, width: mark.width } : entry),
+      }))
       return
     }
     if (mark.tool === 'text' && image) {
+      // Pointer down can blur a pending Size input. Use the committed default at pointer up.
+      const textMark = { ...mark, fontSize: props.fontSize }
       const { x, y } = mark.points[0]
-      if (wasClick || !visibleMark(mark)) {
-        const left = Math.max(0, Math.min(x, image.width - 100))
-        const top = Math.max(0, Math.min(y, image.height - 85))
-        mark.points = [{ x: left, y: top }, { x: Math.min(left + 350, image.width), y: Math.min(top + 115, image.height) }]
+      if (wasClick || !visibleMark(textMark)) {
+        const lineHeight = (textMark.fontSize ?? defaultFontSize) * textLineHeight
+        const left = Math.max(0, Math.min(x, image.width - 64))
+        const top = Math.max(0, Math.min(y, image.height - lineHeight))
+        textMark.points = [{ x: left, y: top }, { x: Math.min(left + 350, image.width), y: Math.min(top + Math.max(115, lineHeight), image.height) }]
       }
+      if (visibleMark(textMark)) beginText(textMark, true)
+      return
     }
     if (!visibleMark(mark)) return
     edit((previous) => ({ ...previous, marks: [...previous.marks, mark] }))
-    if (mark.tool === 'text') {
-      setTool('select')
-      setSelectedId(mark.id)
-      requestAnimationFrame(() => editor.current?.querySelector('textarea')?.focus())
+  }
+
+  function beginText(mark: Mark, isNew = false) {
+    const entry = { mark, isNew }
+    activeText.current = entry
+    setTextEntry(entry)
+    setTool('select')
+    setSelectedId(mark.id)
+  }
+
+  function finishText(discard = false) {
+    const entry = activeText.current
+    if (!entry) return doc
+    activeText.current = undefined
+    const text = textInput.current?.value ?? entry.mark.text ?? ''
+    textInput.current?.blur()
+    setTextEntry(undefined)
+    if (discard) {
+      if (entry.isNew) setSelectedId(undefined)
+      return doc
     }
+    const next = applyTextEdit(doc, entry.mark, text, entry.isNew)
+    if (!text.trim()) setSelectedId(undefined)
+    if (next !== doc) edit((previous) => applyTextEdit(previous, entry.mark, text, entry.isNew))
+    return next
   }
 
   function updateProperties(change: Partial<Properties>) {
@@ -289,16 +341,6 @@ export function Editor() {
     if (selected) edit((previous) => ({
       ...previous, marks: previous.marks.map((mark) => mark.id === selected.id ? { ...mark, ...change } : mark),
     }))
-  }
-
-  function updateText(text: string) {
-    if (!selected) return
-    const coalesce = typing.current
-    typing.current = true
-    setHistory((previous) => {
-      const current = { ...previous.current, marks: previous.current.marks.map((mark) => mark.id === selected.id ? { ...mark, text } : mark) }
-      return coalesce ? { ...previous, current } : commit(previous, current)
-    })
   }
 
   function objectAction(action: 'delete' | 'duplicate' | 'front' | 'back') {
@@ -317,11 +359,12 @@ export function Editor() {
 
   async function exportImage(action: 'copy' | 'save' | 'pin', chooseLocation = false) {
     if (!source.current || exporting || gesture.current) return
+    const current = finishText()
     setExporting(action)
     setError('')
     setNotice('')
     try {
-      const composed = compose(source.current, doc)
+      const composed = compose(source.current, current)
       if (action === 'save') {
         const blob = await encode(composed, mime)
         const bytes = new Uint8Array(await blob.arrayBuffer())
@@ -336,7 +379,7 @@ export function Editor() {
         await invoke('pin_image', imagePacket(composed))
         setNotice('Pinned above other windows')
       } else {
-        if (doc.crop) {
+        if (current.crop) {
           await invoke('copy_edited_image', imagePacket(composed), { headers: { 'X-Qapture-Cropped': '1' } })
         } else await invoke('copy_edited_image', new Uint8Array(imagePixels(composed).buffer))
         setNotice('Copied to clipboard')
@@ -350,11 +393,12 @@ export function Editor() {
 
   async function keepProject() {
     if (keeping || !image) return
+    const current = finishText()
     setKeeping(true)
     setError('')
     setNotice('')
     try {
-      await invoke('keep_project', { title: projectTitle.trim() || 'Capture ' + new Date().toLocaleString(), document: doc })
+      await invoke('keep_project', { title: projectTitle.trim() || 'Capture ' + new Date().toLocaleString(), document: current })
       setNotice('Editable project saved to History')
     } catch (problem) {
       setError(String(problem))
@@ -366,18 +410,25 @@ export function Editor() {
   async function close(skipAutoSave = false) {
     if (closeActive.current || exporting || keeping) return
     closeActive.current = true
+    const current = finishText()
     try {
-      if (!skipAutoSave && output?.autoSave && source.current) {
+      if (!skipAutoSave) {
         setAutoSaving(true)
         setAutoSaveFailed(false)
-        const blob = await encode(compose(source.current, doc), mime)
-        await invoke('auto_save_image', new Uint8Array(await blob.arrayBuffer()))
+        const prefs = await readOutputPreferences()
+        setOutput(prefs)
+        if (prefs.autoSave) {
+          const loaded = await opening.current
+          if (!loaded || !source.current) throw Error('The capture is still opening. Try closing again.')
+          const blob = await encode(compose(source.current, image ? current : loaded.restored), mime)
+          await invoke('auto_save_image', new Uint8Array(await blob.arrayBuffer()))
+        }
       }
       await getCurrentWindow().destroy()
     } catch (problem) {
       setError(String(problem))
       setAutoSaving(false)
-      setAutoSaveFailed(!skipAutoSave && !!output?.autoSave)
+      setAutoSaveFailed(!skipAutoSave)
     } finally {
       closeActive.current = false
     }
@@ -402,6 +453,11 @@ export function Editor() {
     }
     if (control) {
       if (event.key === 'Escape') control.blur()
+      return
+    }
+    if (event.key === 'F2' && selected?.tool === 'text') {
+      event.preventDefault()
+      beginText(selected)
       return
     }
     if (event.key === 'Escape') {
@@ -442,7 +498,7 @@ export function Editor() {
   })
 
   return (
-    <main className="studio" ref={editor} tabIndex={-1}>
+    <main className="studio" ref={editor} tabIndex={-1} inert={autoSaving} aria-busy={autoSaving}>
       <header className="studio-header">
         <img src={icon} alt="" width="30" height="30" />
         <div className="studio-heading">
@@ -454,15 +510,16 @@ export function Editor() {
           <kbd aria-hidden="true">Ctrl+C</kbd>
         </button>
         <div className="studio-save">
-          <button type="button" className="studio-tool" title="Save image (Ctrl+S)" onClick={() => void exportImage('save')} disabled={!image || !!exporting || !!draft}>
+          <button type="button" className="studio-tool" aria-keyshortcuts="Control+S" title={output?.directory ? 'Save to export folder (Ctrl+S)' : 'Choose where to save (Ctrl+S)'}
+            onClick={() => void exportImage('save')} disabled={!image || !!exporting || !!draft}>
             <ArrowDownToLine size={17} aria-hidden="true" /> {exporting === 'save' ? 'Saving…' : 'Save'}
           </button>
-          <ChoiceField label="Export format" value={mime} onChange={setMime} disabled={!!exporting} choices={[
+          <ChoiceField label={output?.directory ? 'Export format and location' : 'Export format'} value={mime} onChange={setMime} disabled={!image || !!exporting || !!draft} choices={[
             { value: 'image/png', label: 'PNG' }, { value: 'image/jpeg', label: 'JPG' }, { value: 'image/webp', label: 'WebP' },
-          ]} />
+          ]} action={output?.directory ? {
+            label: 'Save as…', keyShortcut: 'Control+Shift+S', hint: 'Ctrl+Shift+S', onClick: () => void exportImage('save', true),
+          } : undefined} />
         </div>
-        {output?.directory && <button type="button" className="studio-tool" title="Choose where to save (Ctrl+Shift+S)"
-          onClick={() => void exportImage('save', true)} disabled={!image || !!exporting || !!draft}>Save as…</button>}
         <button type="button" className="studio-icon" aria-label="Pin image" title="Pin image above other windows" onClick={() => void exportImage('pin')} disabled={!image || !!exporting || !!draft}>
           <Pin size={17} aria-hidden="true" />
         </button>
@@ -487,9 +544,9 @@ export function Editor() {
             <button aria-label="Zoom in" title="Zoom in" onClick={() => setZoom(Math.min(4, scale * 1.25))} disabled={!image || scale >= 4}><Plus size={15} /></button>
           </div>
         </div>
-        <div className="studio-properties" onBlur={(event) => { if (event.target instanceof HTMLTextAreaElement) typing.current = false }}>
+        <div className="studio-properties">
           {image && <span className="studio-context-label">{tools.find(({ id }) => id === propertyTool)?.label}</span>}
-          {image && (selected || !['select', 'crop'].includes(tool)) && <EditorProperties tool={propertyTool} selected={selected} values={values} onChange={updateProperties} onText={updateText} />}
+          {image && (selected || textEntry || !['select', 'crop'].includes(tool)) && <EditorProperties tool={propertyTool} values={values} onChange={updateProperties} />}
           {image && (selected || !['select', 'crop'].includes(tool)) && <>
             <button type="button" className="studio-presets-trigger" popoverTarget="editor-presets">
               Presets{chosenPreset && <span title={chosenPreset}>{chosenPreset}</span>}
@@ -542,6 +599,7 @@ export function Editor() {
             </div>
           </>}
           {selected && <div className="studio-object-actions">
+            {selected.tool === 'text' && <button onClick={() => beginText(selected)} title="Edit text (F2)">Edit text</button>}
             <button onClick={() => objectAction('duplicate')} title="Duplicate (Ctrl+D)">Duplicate</button>
             <button onClick={() => objectAction('back')}>Send to back</button>
             <button onClick={() => objectAction('front')}>Bring to front</button>
@@ -567,9 +625,31 @@ export function Editor() {
               <div className="studio-stage" style={{ width: image.width * scale, height: image.height * scale }}>
                 <canvas ref={preview} className="studio-markup" data-tool={tool} width={image.width} height={image.height} tabIndex={0} aria-label="Annotate the capture"
                   onPointerDown={start} onPointerMove={extend} onPointerUp={finish}
+                  onDoubleClick={() => { if (tool === 'select' && selected?.tool === 'text') beginText(selected) }}
                   onPointerCancel={cancel} onLostPointerCapture={cancel} />
                 {shownCrop && <div className="studio-crop" style={boxStyle(shownCrop)} aria-hidden="true" />}
-                {activeMark && <div className="studio-selection" style={boxStyle(selectionBox(activeMark))} aria-hidden="true" />}
+                {activeMark && !textEntry && <div className="studio-selection" style={boxStyle(selectionBox(activeMark))} aria-hidden="true" />}
+                {textEntry && <textarea key={textEntry.mark.id} ref={textInput} className="studio-inline-text" aria-label="Annotation text"
+                  defaultValue={textEntry.mark.text ?? ''} placeholder="Type here" wrap="off" spellCheck={false}
+                  style={{
+                    ...boxStyle(boundsOf(textEntry.mark.points)),
+                    color: `color-mix(in srgb, ${textEntry.mark.color} ${textEntry.mark.opacity * 100}%, transparent)`,
+                    font: textFont(textEntry.mark, scale), lineHeight: textLineHeight, paddingInline: textInset * scale,
+                    textAlign: textEntry.mark.align ?? 'left',
+                  }}
+                  onBlur={() => finishText()}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+                    if (event.ctrlKey && !event.altKey && !event.metaKey && event.code === 'KeyS') {
+                      event.preventDefault()
+                      if (!event.repeat) void exportImage('save', event.shiftKey)
+                      return
+                    }
+                    if (event.key !== 'Escape' && !(event.ctrlKey && event.key === 'Enter')) return
+                    event.preventDefault()
+                    finishText(event.key === 'Escape')
+                    preview.current?.focus({ preventScroll: true })
+                  }} />}
               </div>
             ) : !error && <p role="status">Opening capture…</p>}
           </div>
@@ -580,7 +660,7 @@ export function Editor() {
         {autoSaveFailed && <button className="studio-tool" disabled={autoSaving} onClick={() => void close(true)}>Close without saving</button>}
         {output?.retainProjects && <div className="studio-project">
           <label>Project name <input placeholder="Name this capture" value={projectTitle} maxLength={100} onChange={(event) => setProjectTitle(event.target.value)} /></label>
-          <button onClick={() => void keepProject()} disabled={!image || keeping || !!draft}>Save to History</button>
+          <button onClick={() => void keepProject()} disabled={!image || keeping || !!draft}>{reopened ? 'Save copy to History' : 'Save to History'}</button>
         </div>}
       </footer>
     </main>

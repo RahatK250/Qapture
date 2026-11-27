@@ -127,7 +127,7 @@ function Start-RegionDrag([int] $X, [int] $Y, [int] $Width, [int] $Height) {
 function Complete-RegionDrag {
     [QaptureProbe]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Wait-For {
-        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture 0.2.4 $([char]0x2014) Annotation Editor")
+        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture 1.0.0 $([char]0x2014) Annotation Editor")
         if ($window -ne [IntPtr]::Zero -and [QaptureProbe]::IsWindowVisible($window)) { $window }
     } 'the quick editor after mouse release'
 }

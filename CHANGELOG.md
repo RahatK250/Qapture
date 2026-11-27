@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0 · Internal Windows x64 release · 27 November 2026
+
+- Closing the editor waits for storage preferences and the capture when Auto Save is enabled. A failed read or write leaves the editor open for a retry or explicit discard.
+- Save as writes and flushes a temporary file in the destination folder before replacing an existing file. Direct and automatic exports preserve an existing file on a naming collision.
+- Reopening an editable History project restores its name. **Save copy to History** keeps the edited version as a separate project.
+
+## 0.2.5 preview
+
+- Type and edit annotation text directly on the image. Font size can be cleared and retyped, then applied with Enter or by leaving the field.
+- Consolidated image export into one primary Save button. When an export folder is configured, its format menu also offers Save as.
+- Grouped Cancel and Delete all together in the Clear History confirmation.
+
 ## 0.2.4 preview
 
 - Kept Capture, History and Settings in fixed positions and identified the active page. History explains how to save the first project and refreshes after a project is kept.

@@ -1,4 +1,10 @@
-use std::{ffi::OsString, fs, os::windows::ffi::OsStringExt, path::PathBuf};
+use std::{
+    ffi::OsString,
+    fs,
+    io::{self, Write},
+    os::windows::ffi::OsStringExt,
+    path::{Path, PathBuf},
+};
 
 use crate::{
     native::wide,
@@ -82,7 +88,8 @@ pub async fn save_edited_image(
             format.extension
         ));
     }
-    fs::write(path, bytes).map_err(|error| format!("Could not save the image. {error}"))?;
+    write_image(&path, true, |file| file.write_all(bytes))
+        .map_err(|error| format!("Could not save the image. {error}"))?;
     Ok(true)
 }
 
@@ -107,7 +114,6 @@ pub async fn save_to_export_folder(
 }
 
 fn write_to_folder(preferences: &Preferences, request: Request<'_>) -> Result<(), String> {
-    use std::io::Write;
     if preferences.directory.is_empty() {
         return Err("Set an export folder in Settings or use Save as.".into());
     }
@@ -116,19 +122,27 @@ fn write_to_folder(preferences: &Preferences, request: Request<'_>) -> Result<()
     };
     let format = format(bytes)?;
     let path = PathBuf::from(&preferences.directory).join(filename(&format, preferences));
-    let pending = path.with_extension("tmp");
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&pending)
-        .map_err(|error| format!("Could not open the export folder. {error}"))?;
-    let result = file.write_all(bytes);
-    drop(file);
-    let result = result.and_then(|()| fs::rename(&pending, &path));
-    if result.is_err() {
-        let _ = fs::remove_file(pending);
+    write_image(&path, false, |file| file.write_all(bytes))
+        .map_err(|error| format!("Could not save the image. {error}"))
+}
+
+fn write_image(
+    path: &Path,
+    overwrite: bool,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("Missing export folder"))?;
+    let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+    write(pending.as_file_mut())?;
+    pending.as_file().sync_all()?;
+    if overwrite {
+        pending.persist(path)?;
+    } else {
+        pending.persist_noclobber(path)?;
     }
-    result.map_err(|error| format!("Could not save the image. {error}"))
+    Ok(())
 }
 
 fn filename(format: &Format, preferences: &Preferences) -> String {
@@ -231,5 +245,28 @@ fn show_dialog(
         let path = PathBuf::from(OsString::from_wide(location.as_wide()));
         CoTaskMemFree(Some(location.0.cast()));
         Ok(Some(path))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_overwrite_preserves_original_and_allows_retry() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("original.png");
+        fs::write(&path, b"original").unwrap();
+        let failed = write_image(&path, true, |file| {
+            file.write_all(b"incomplete")?;
+            Err(io::Error::other("injected write failure"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+        assert!(write_image(&path, false, |file| file.write_all(b"collision")).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        write_image(&path, true, |file| file.write_all(b"replacement")).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"replacement");
     }
 }

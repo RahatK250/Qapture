@@ -181,8 +181,8 @@ pub struct ProjectItem {
     title: String,
 }
 
-#[derive(Serialize, Deserialize)]
-struct ProjectHeader {
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ProjectHeader {
     title: String,
     document: serde_json::Value,
 }
@@ -373,7 +373,7 @@ pub async fn reopen_project(
         file.take(MAX_IMAGE_BYTES + 1)
             .read_to_end(&mut packet)
             .map_err(problem)?;
-        (Image::from_packet(packet)?, header.document)
+        (Image::from_packet(packet)?, header)
     };
     app.state::<Sessions>()
         .open_editor(&app, image, Some(document))

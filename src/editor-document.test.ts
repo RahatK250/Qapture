@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commit, emptyHistory, redo, restoreDocument, undo } from './editor-document'
+import { applyTextEdit, commit, emptyHistory, redo, restoreDocument, undo } from './editor-document'
 import { boundsOf, resize, translate, type Mark } from './markup'
 
 const mark: Mark = {
@@ -8,6 +8,16 @@ const mark: Mark = {
 }
 
 describe('non-destructive editor commands', () => {
+  it('commits inline text in one undo step and discards empty boxes', () => {
+    const initial = emptyHistory.current
+    expect(applyTextEdit(initial, mark, '  \n', true)).toBe(initial)
+    const created = commit(emptyHistory, applyTextEdit(initial, mark, mark.text!, true))
+    const adjusted = commit(created, applyTextEdit(created.current, mark, 'แก้ไข\nQapture', false))
+    expect(adjusted.current.marks[0]).toEqual({ ...mark, text: 'แก้ไข\nQapture' })
+    expect(undo(adjusted).current).toBe(created.current)
+    expect(undo(created).current).toBe(initial)
+    expect(applyTextEdit(adjusted.current, mark, '', false).marks).toEqual([])
+  })
   it('preserves Unicode, move and resize across undo and redo', () => {
     const initial = commit(emptyHistory, { marks: [mark] })
     const placed = resize(translate(mark, 15, 20), { x: 100, y: 110 })

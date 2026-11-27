@@ -39,6 +39,18 @@ export function commit(history: History, current: Document): History {
   return { past: [...history.past.slice(-49), history.current], current, future: [] }
 }
 
+export function applyTextEdit(doc: Document, mark: Mark, text: string, isNew: boolean): Document {
+  if (isNew) {
+    return text.trim() ? { ...doc, marks: [...doc.marks, { ...mark, text }] } : doc
+  }
+  const original = doc.marks.find(({ id }) => id === mark.id)
+  if (!original || (original.text ?? '') === text) return doc
+  const marks = text.trim()
+    ? doc.marks.map((item) => item.id === mark.id ? { ...item, text } : item)
+    : doc.marks.filter(({ id }) => id !== mark.id)
+  return { ...doc, marks }
+}
+
 export function undo(history: History): History {
   const previous = history.past.at(-1)
   if (!previous) return history

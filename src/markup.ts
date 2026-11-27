@@ -77,8 +77,17 @@ export function inside(point: Point, box: Box, margin = 0) {
     && point.y >= box.y - margin && point.y <= box.y + box.height + margin
 }
 
+export const textLineHeight = 1.4
+export const textInset = 4
+export const defaultFontSize = 24
+
+export function textFont(mark: Mark, scale = 1) {
+  const size = (mark.fontSize ?? defaultFontSize) * scale
+  return `${mark.italic ? 'italic ' : ''}${mark.bold ? 'bold ' : ''}${size}px ${JSON.stringify(mark.family ?? 'Segoe UI')}, "Leelawadee UI", sans-serif`
+}
+
 function paintText(ctx: CanvasRenderingContext2D, mark: Mark, box: Box) {
-  const size = mark.fontSize ?? 24
+  const size = mark.fontSize ?? defaultFontSize
   const align = mark.align ?? 'left'
   if (mark.background) {
     ctx.fillStyle = mark.background
@@ -88,13 +97,13 @@ function paintText(ctx: CanvasRenderingContext2D, mark: Mark, box: Box) {
   ctx.rect(box.x, box.y, box.width, box.height)
   ctx.clip()
   ctx.fillStyle = mark.color
-  ctx.font = [mark.italic ? 'italic' : '', mark.bold ? 'bold' : '', size + 'px', '"' + (mark.family ?? 'Segoe UI') + '", Leelawadee UI, sans-serif'].join(' ')
+  ctx.font = textFont(mark)
   ctx.textAlign = align
-  const x = align === 'center' ? box.x + box.width / 2 : align === 'right' ? box.x + box.width - 4 : box.x + 4
+  const x = align === 'center' ? box.x + box.width / 2 : align === 'right' ? box.x + box.width - textInset : box.x + textInset
   let y = box.y + size * 1.15
   for (const line of (mark.text ?? '').split('\n')) {
-    ctx.fillText(line, x, y, Math.max(1, box.width - 8))
-    y += size * 1.4
+    ctx.fillText(line, x, y, Math.max(1, box.width - textInset * 2))
+    y += size * textLineHeight
   }
 }
 

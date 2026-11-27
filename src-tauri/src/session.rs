@@ -79,7 +79,7 @@ impl Sessions {
         &self,
         app: &AppHandle,
         image: editor::Image,
-        document: Option<serde_json::Value>,
+        document: Option<crate::storage::ProjectHeader>,
     ) -> Result<(), String> {
         self.acquire()?;
         *self.phase.lock().unwrap() = Phase::Editing;

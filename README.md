@@ -6,6 +6,8 @@ Qapture is a local-first Windows capture and markup app. Its quick editor lets y
 
 ## Install or update
 
+The 1.0.0 Windows x64 package is prepared for internal team distribution. Build and validation details are in [project status](docs/PROJECT-STATUS.md).
+
 Run the x64 NSIS installer for the new version. To update an existing installation, choose **Quit Qapture** in the tray before running the installer, and select the option to keep the existing installation if prompted. The installer and a standalone executable are listed in [project status](docs/PROJECT-STATUS.md).
 
 ## Use Qapture
@@ -13,7 +15,7 @@ Run the x64 NSIS installer for the new version. To update an existing installati
 1. Run `Qapture.exe`. Closing the dashboard leaves Qapture in the tray. Choose **Quit Qapture** from the tray to exit.
 2. Use **Alt+A** for a region, **Alt+S** to copy the full desktop, **Alt+W** to select a visible window, and **Alt+Q** to open History on a new installation. Existing installations keep their recorded keys. Check **Keyboard shortcuts** for the active keys. If a key is busy, use **Edit** or **Use available shortcut**.
 3. Drag and release to open a region in the editor. To move or resize before committing, enable **Adjust region before editing** on the dashboard. The preference applies to region capture from the dashboard, hotkey, and tray. Drag inside the selection or use its lower-right handle, then press **Enter**. Press **M** to toggle the magnifier and **Esc** to cancel.
-4. In the editor, choose a tool and draw on the canvas. Use **Select** to move or resize an object. For text, click or drag a box, type in **Annotation text**, then use the font and alignment controls. Tooltips show editor shortcuts. Use **Copy image** for the Windows clipboard, **Save** for PNG/JPG/WebP, or the pin button for an always-on-top preview. If you configured an export folder, **Save** writes there and **Save as…** opens the Windows dialog.
+4. In the editor, choose a tool and draw on the canvas. For **Text**, click or drag a box and type directly on the image. Click outside or press **Ctrl+Enter** to keep the edit. Double-click a text box with **Select** to edit it again. Use **Copy image** for the Windows clipboard, **Save** for PNG/JPG/WebP, or the pin button for an always-on-top preview. If you configured an export folder, **Save** writes there. The adjacent format menu offers **Save as…** to choose another location.
 5. Open **History** to preview, search, reopen, delete, or import pictures. Open **Settings** to configure retention, the export folder, file names, Auto Save and startup. Check **Allow saving editable projects**, click **Save storage settings**, then use **Save to History** in the editor for each capture you want to keep. History retention defaults to Never. Choose a period to remove expired projects when History opens or during hourly cleanup. Press **M** in the editor to add a customizable mouse pointer.
 
 The clipboard path requests exclusion from Windows clipboard history and cloud sync. Solid redaction covers pixels in flattened exports. Editable History files contain original pixels and can expose redacted content when someone reopens them. Auto Save writes a flattened file when closing the editor if enabled. Full desktop copy uses the clipboard directly.

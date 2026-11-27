@@ -5,7 +5,7 @@
 - The native overlay stays on top while a selection is active. A system menu can delay keyboard focus. Click the overlay to resume keyboard interaction or right-click to cancel.
 - The native overlay bounds the virtual desktop to 64 megapixels and limits each selection dimension to fewer than 32,767 pixels.
 - The main window releases WebView2 on close. Editor-active memory and the startup distribution still need qualification.
-- The 0.2.4 preview installer is unsigned. Installation on a clean machine, upgrade, removal, and offline WebView2 prerequisites still need release qualification. The [1.0 review](V1-RELEASE-REVIEW.th.md) ties these checks to the release decision.
+- The 1.0.0 internal installer is unsigned. Installation on a clean machine, upgrade, removal, and offline WebView2 prerequisites remain open for public release.
 - Successful copy and paste to independent applications and the 1080p clipboard target remain unverified on the kickoff workstation.
 - The revised Annotation Editor was reviewed in both themes at the default window size. Verify the minimum size in the packaged app and test Ctrl+C immediately after opening with an external paste target.
 - Idle working set after opening and closing the dashboard varied between test runs. A passing isolated run measured 39.2 MiB with one process. An earlier run measured 414.7 MiB with six processes. Repeat measurements with controlled WebView2 profiles and record teardown behavior.
@@ -16,4 +16,4 @@
 - A saved editable project retains original pixels. Solid redaction protects the flattened export. Blur and mosaic are visual effects.
 - Start with Windows uses the executable path that was enabled. Re-enable the setting if you move the standalone executable. Installer removal of the startup entry needs qualification.
 - Large captures and full-frame annotation effects need memory and responsiveness verification at 4K. Mixed-DPI scaling and clean installer validation are tracked in the test plan.
-- The Windows Save As dialog can be slow to appear on the test workstation. Configuring an export folder enables direct Save and keeps Save As available for choosing another location.
+- The Windows Save As dialog can be slow to appear on the test workstation. With an export folder configured, Save writes directly and the format menu offers Save as. Long lines can scroll inside the inline text editor. The renderer fits a long line to the text box width in the image.

@@ -1,5 +1,9 @@
 # Test plan
 
+For 1.0.0 run `npm run build` and `node scripts/Test-EditorClose.mjs` with Playwright and Chromium available (Playwright may be supplied through NODE_PATH). This test uses an in-memory synthetic image and mocked Tauri commands. Run the Rust test `failed_overwrite_preserves_original_and_allows_retry` on Windows for filesystem overwrite and collision behavior.
+
+For inline text, clear Size and type a replacement, then place a text box without pressing Enter. Repeat on an existing box. Type Thai with a physical IME and press Enter during composition, enter another line, and use Ctrl+Enter to commit. Reopen with double-click, cancel an edit with Esc, and undo the last committed edit. Verify that Copy image, Save, and Save to History include committed text. Check the Save split button and Ctrl+Shift+S with and without an export folder.
+
 For the signed 1.0 candidate, follow the [dated acceptance plan](V1-RELEASE-REVIEW.th.md). Verify Browse with a real folder, Cancel, and a previously configured folder that has been moved. Save a project from an imported image while History stays open and check that the new preview appears. Test Ctrl+C before the first editor click with a disposable clipboard, then repeat with a cropped capture and with text selected in an input.
 
 Run the frontend and Rust checks in the [README](../README.md). Record automated unit and interactive desktop results independently.

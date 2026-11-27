@@ -1,12 +1,13 @@
 import { ChevronDown } from 'lucide-react'
 import { useId, useRef } from 'react'
 
-export function ChoiceField<Value extends string>({ label, value, choices, onChange, disabled }: {
+export function ChoiceField<Value extends string>({ label, value, choices, onChange, disabled, action }: {
   label: string
   value: Value
   choices: readonly { value: Value; label: string }[]
   onChange: (value: Value) => void
   disabled?: boolean
+  action?: { label: string; keyShortcut: string; hint: string; onClick: () => void }
 }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -41,6 +42,11 @@ export function ChoiceField<Value extends string>({ label, value, choices, onCha
           panel.current?.hidePopover()
           trigger.current?.focus({ preventScroll: true })
         }}>{choice.label}</button>)}
+      {action && <button type="button" className="choice-action" aria-keyshortcuts={action.keyShortcut} onClick={() => {
+        panel.current?.hidePopover()
+        trigger.current?.focus({ preventScroll: true })
+        action.onClick()
+      }}>{action.label}<kbd aria-hidden="true">{action.hint}</kbd></button>}
     </div>
   </div>
 }

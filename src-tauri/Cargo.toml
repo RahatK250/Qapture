@@ -1,6 +1,6 @@
 [package]
 name = "qapture"
-version = "0.2.4"
+version = "1.0.0"
 description = "Local Windows screenshot capture"
 edition = "2024"
 rust-version = "1.90"
@@ -9,6 +9,7 @@ rust-version = "1.90"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }

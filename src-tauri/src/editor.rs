@@ -59,7 +59,7 @@ fn crop(source: &[u8], source_width: usize, rect: Rect) -> Image {
 struct EditSession {
     image: Image,
     return_to_dashboard: bool,
-    document: Option<serde_json::Value>,
+    document: Option<crate::storage::ProjectHeader>,
 }
 
 #[derive(Default)]
@@ -73,7 +73,7 @@ pub fn open_document(
     app: &AppHandle,
     image: Image,
     return_to_dashboard: bool,
-    document: Option<serde_json::Value>,
+    document: Option<crate::storage::ProjectHeader>,
 ) -> Result<(), String> {
     let config = app
         .config()
@@ -135,7 +135,7 @@ impl Editor {
 }
 
 #[tauri::command]
-pub fn load_edit_document(editor: State<'_, Editor>) -> Option<serde_json::Value> {
+pub fn load_edit_document(editor: State<'_, Editor>) -> Option<crate::storage::ProjectHeader> {
     editor.0.lock().unwrap().as_ref()?.document.clone()
 }
 

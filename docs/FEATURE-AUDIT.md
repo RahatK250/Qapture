@@ -1,6 +1,6 @@
 # Qapture feature audit
 
-**Current decision, 26 November 2026.** 0.2.4 is a local Windows preview. The [1.0 product review, priorities, schedule and release gates (Thai)](V1-RELEASE-REVIEW.th.md) covers the current candidate. The baseline table below describes 0.1.2.
+**Current decision, 27 November 2026.** 1.0.0 is packaged for internal use. Both save-path findings from the [0.2.5 review (Thai)](RELEASE-READINESS-0.2.5.th.md) were corrected and retested. Release evidence and outstanding public qualification are in [Project status](PROJECT-STATUS.md). The baseline table below describes 0.1.2.
 
 Baseline is 0.1.2 at `81a0e6b`. The worktree was clean. The packaged dashboard was running on Windows. Verification below includes prior recorded desktop checks where noted. Source entry points are `App.tsx`, `Editor.tsx`, `session.rs`, `native/overlay.rs`, `shortcuts.rs`, and the tray and settings modules.
 
@@ -94,7 +94,7 @@ The current Windows candidate rendered all eleven drawing and effect tools succe
 | 25 | Color Picker | Check a style change before and after drawing and in export. |
 | 26 | Stroke Width / Opacity | Check both controls and resulting exported pixels. |
 | 27 | Font Size / Style | Check family, size, bold, italic, alignment and background in both languages. |
-| 28 | Edit Existing Text | Fixture reopened editable text. Check editing and text copy during IME use. |
+| 28 | Edit Existing Text | 0.2.5 browser fixture reopens editable text on the canvas, edits a restored mark, and covers commit, cancel, undo and text-copy routing. Check physical Thai IME. |
 | 29 | Copy Image to Clipboard | Check Ctrl+C before clicking the editor, then paste into Paint. Measure 1080p. |
 | 30 | Save Image | Fixture verified native Save As. Repeat cancel, retry and reopen. |
 | 31 | Auto Save | Fixture produced three file formats. Check enabled, disabled and write-failure cases. |

@@ -1,5 +1,29 @@
 # Project status
 
+## 1.0.0 internal · 27 November 2026
+
+Prepared the unsigned x64 NSIS installer, standalone executable and SHA-256 manifest in `.local/release-1.0.0-internal/` for the owner and their team. The December date applies to the earlier public-release proposal. Internal installation and use can start with this package.
+
+| Evidence | Result |
+| --- | --- |
+| Automated | Frontend lint, 21 Vitest tests, production build, Rust fmt, 18 Rust tests and Clippy passed. The overwrite regression exercised a partial write, cleanup, an existing-file collision, and successful retry. Five browser cases with mocked native IPC exercised delayed settings, delayed image loading with a window close request, settings/read and write failures with retry, and disabled Auto Save. The editor and History browser fixture also passed with a reopened project name and the explicit copy action. |
+| Package verification | NSIS bundle built successfully. Inspected the unpacked program's product version, verified both delivered file versions, tested the NSIS archive and recorded hashes. |
+| Previous desktop evidence | 0.2.5 packaged smoke covered Thai/English text entry, editing and native Save as. |
+| Unexecuted on 1.0.0 | Installation/upgrade/removal on a clean Windows machine, launch of the final package alongside the user's running 0.2.5, external clipboard paste and physical Thai IME. Broader Windows/display qualification remains open for public distribution. |
+
+## 0.2.5 Windows preview · 27 November 2026
+
+The [release-readiness review (Thai)](RELEASE-READINESS-0.2.5.th.md) records the current distribution recommendation and a reproduced Auto Save issue when preference loading is delayed.
+
+Use the standalone app or the unsigned x64 installer in `.local/release-0.2.5/`. Text is edited on the image, Size commits on blur or Enter, and the Save split button groups image format and location. Clear History keeps both confirmation buttons together.
+
+| Verification | Result |
+| --- | --- |
+| Automated source and packaging | Frontend lint, 21 Vitest tests, production build, Rust fmt, 17 Rust tests, Clippy and x64 NSIS packaging passed. Both delivered files matched their build outputs and reported 0.2.5. |
+| Automated interaction | Browser fixtures verified grouped History confirmation, font size input, inline editing of a restored project, cancel and undo, text copy routing, and both Save paths. The Windows executable verified sizing on canvas click, injected Thai/English and multiline input, re-edit, and native Save As success and cancellation. Pillow decoded the exported PNG at 620 × 330 and confirmed rasterized text. A fixture image initially landed in the configured export folder under the suggested filename. It was verified and moved into the workspace. |
+| Manual review | Inspected the inline text and History confirmation screenshots using synthetic data. |
+| Unexecuted | Physical Thai IME, external clipboard paste and installer lifecycle acceptance remain open. |
+
 ## 0.2.4 Windows preview and 1.0 target
 
 The proposed public release date is **18 December 2026**, subject to the [product review and release decision (Thai)](V1-RELEASE-REVIEW.th.md). The standalone program and unsigned installer are in `.local/release-0.2.4/`.
