@@ -4,6 +4,7 @@ param(
     [ValidateRange(1, 1000)] [int] $Samples = 20,
     [ValidateRange(0, 60)] [int] $IdleSettleSeconds = 0,
     [switch] $TestClipboard,
+    [switch] $TestDashboardHotkey,
     [switch] $UseFunctionKeys
 )
 
@@ -28,6 +29,7 @@ public static class QaptureProbe {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
@@ -127,7 +129,7 @@ function Start-RegionDrag([int] $X, [int] $Y, [int] $Width, [int] $Height) {
 function Complete-RegionDrag {
     [QaptureProbe]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Wait-For {
-        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture 1.0.0 $([char]0x2014) Annotation Editor")
+        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture $appVersion $([char]0x2014) Annotation Editor")
         if ($window -ne [IntPtr]::Zero -and [QaptureProbe]::IsWindowVisible($window)) { $window }
     } 'the quick editor after mouse release'
 }
@@ -146,6 +148,7 @@ function Get-ProcessTree([int] $Root) {
 }
 
 $exe = (Resolve-Path -LiteralPath $Executable).Path
+$appVersion = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
 $regionKey = if ($UseFunctionKeys) { 0x78 } else { 0x41 }
 $fullKey = if ($UseFunctionKeys) { 0x79 } else { 0x53 }
 $modifiers = if ($UseFunctionKeys) { 6 } else { 1 }
@@ -167,9 +170,31 @@ try {
     }
     $startup = [Diagnostics.Stopwatch]::StartNew()
     $app = Start-Process -FilePath $exe -PassThru
-    Wait-For { Read-Entries | Where-Object event -eq 'dashboard-ready' } 'dashboard rendering' 30000 | Out-Null
+    if (!$TestDashboardHotkey) {
+        Wait-For { Read-Entries | Where-Object event -eq 'dashboard-ready' } 'dashboard rendering' 30000 | Out-Null
+    }
     $startup.Stop()
-    $main = Wait-For { $app.Refresh(); if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $app.MainWindowHandle } } 'dashboard window'
+    $main = Wait-For {
+        $window = [QaptureProbe]::FindWindow([NullString]::Value, "Qapture $appVersion")
+        if ([QaptureProbe]::IsWindowVisible($window)) { $window }
+    } 'dashboard window' 120000
+    if ($TestDashboardHotkey) {
+        for ($round = 1; $round -le $Samples; $round++) {
+            $overlay = Open-Overlay -VisibleOnly
+            Assert (![QaptureProbe]::IsWindowVisible($main)) 'Dashboard remained visible when the global capture shortcut was pressed.'
+            [QaptureProbe]::PostMessage($overlay, 0x100, [UIntPtr]::new([uint32]0x1b), [IntPtr]::Zero) | Out-Null
+            Wait-Reports $round
+            Wait-For { [QaptureProbe]::IsWindowVisible($main) } 'dashboard restored after Esc' | Out-Null
+        }
+        [QaptureProbe]::PostMessage($main, 0x112, [UIntPtr]::new([uint32]0xf020), [IntPtr]::Zero) | Out-Null
+        Wait-For { [QaptureProbe]::IsIconic($main) } 'minimized dashboard' | Out-Null
+        $overlay = Open-Overlay -VisibleOnly
+        [QaptureProbe]::PostMessage($overlay, 0x100, [UIntPtr]::new([uint32]0x1b), [IntPtr]::Zero) | Out-Null
+        Wait-Reports ($Samples + 1)
+        Assert ([QaptureProbe]::IsIconic($main)) 'Cancelling a background capture restored a minimized dashboard.'
+        "Passed: the hotkey hid the visible dashboard and Esc restored it ($Samples rounds). A minimized dashboard stayed minimized."
+        return
+    }
     [QaptureProbe]::PostMessage($main, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     Wait-For { ![QaptureProbe]::IsWindow($main) } 'dashboard destruction on close-to-tray' | Out-Null
 

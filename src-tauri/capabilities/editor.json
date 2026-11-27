@@ -5,6 +5,7 @@
   "permissions": [
     "allow-load-edit-image",
     "allow-copy-edited-image",
+    "allow-copy-ocr-text",
     "allow-save-edited-image",
     "allow-save-to-export-folder",
     "allow-auto-save-image",

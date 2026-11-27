@@ -1,5 +1,18 @@
 # Project status
 
+## 1.0.1 internal · 27 November 2026
+
+Use the unsigned x64 NSIS installer in `.local/release-1.0.1-internal/`. The directory also contains the standalone executable and SHA-256 manifest.
+
+| Evidence | Result |
+| --- | --- |
+| Regression on Windows | With the 1.0.0 dashboard open, Alt+A left its native window visible while the selection overlay was active. Shortcut and tray callbacks bypassed the button's hide step. |
+| Automated build and package | Frontend lint, 21 frontend tests, production build, Rust fmt, Clippy and 18 Rust tests passed. The NSIS archive passed its integrity test. |
+| Automated desktop tests | Ran the 1.0.1 executable extracted from the installer. Five shortcut captures hid the dashboard and Esc restored it each time. A minimized dashboard stayed minimized. A separate run checked a known background pixel underneath the dashboard across five frozen captures, alternating the region button and Alt+A. |
+| Editor handoff | Captured a 16 × 16 region inside the dashboard's previous bounds with Alt+A. All 256 original editor pixels matched the synthetic background. Closing the editor returned to a visible dashboard. |
+| Manual | The owner reported the original behavior. Owner acceptance on the updated package is pending. |
+| Unexecuted | Clicking the tray menu, full-desktop clipboard output, window selection, and in-place installer upgrade on 1.0.1. The desktop tests left the clipboard untouched. |
+
 ## 1.0.0 internal · 27 November 2026
 
 Prepared the unsigned x64 NSIS installer, standalone executable and SHA-256 manifest in `.local/release-1.0.0-internal/` for the owner and their team. The December date applies to the earlier public-release proposal. Internal installation and use can start with this package.
@@ -9,7 +22,8 @@ Prepared the unsigned x64 NSIS installer, standalone executable and SHA-256 mani
 | Automated | Frontend lint, 21 Vitest tests, production build, Rust fmt, 18 Rust tests and Clippy passed. The overwrite regression exercised a partial write, cleanup, an existing-file collision, and successful retry. Five browser cases with mocked native IPC exercised delayed settings, delayed image loading with a window close request, settings/read and write failures with retry, and disabled Auto Save. The editor and History browser fixture also passed with a reopened project name and the explicit copy action. |
 | Package verification | NSIS bundle built successfully. Inspected the unpacked program's product version, verified both delivered file versions, tested the NSIS archive and recorded hashes. |
 | Previous desktop evidence | 0.2.5 packaged smoke covered Thai/English text entry, editing and native Save as. |
-| Unexecuted on 1.0.0 | Installation/upgrade/removal on a clean Windows machine, launch of the final package alongside the user's running 0.2.5, external clipboard paste and physical Thai IME. Broader Windows/display qualification remains open for public distribution. |
+| Manual, owner-reported | Thai typing works in the editor on the owner's machine. The report covers text entry. Editing existing Thai text and checking the exported glyphs remain unconfirmed on this build. |
+| Unexecuted on 1.0.0 | Installation/upgrade/removal on a clean Windows machine, launch of the final package alongside the user's running 0.2.5, and external clipboard paste. Broader Windows/display qualification remains open for public distribution. |
 
 ## 0.2.5 Windows preview · 27 November 2026
 

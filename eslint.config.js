@@ -4,7 +4,7 @@ import hooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['.local/**', 'dist/**', 'src-tauri/**'] },
+  { ignores: ['.local/**', 'dist/**', 'public/ocr/**', 'src-tauri/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

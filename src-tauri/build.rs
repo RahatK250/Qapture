@@ -10,6 +10,7 @@ fn main() {
         "set_editor_text_input",
         "load_edit_image",
         "copy_edited_image",
+        "copy_ocr_text",
         "save_edited_image",
         "choose_export_folder",
         "save_to_export_folder",

@@ -1,11 +1,13 @@
 # Known issues and risks
 
+- OCR text can contain recognition errors, including Thai spacing and vowel or tone marks. The editor provides an editable result. Accuracy across team screenshots, fonts and small text sizes has not been benchmarked.
 - The GDI backend can omit content excluded by Windows, DRM, or GPU overlay mechanisms. HDR color fidelity and remote desktop behavior are unverified.
 - The Phase 0 prototype will need testing across Windows 10, 4K, 200% scaling, portrait displays, and graphics driver combinations.
 - The native overlay stays on top while a selection is active. A system menu can delay keyboard focus. Click the overlay to resume keyboard interaction or right-click to cancel.
 - The native overlay bounds the virtual desktop to 64 megapixels and limits each selection dimension to fewer than 32,767 pixels.
 - The main window releases WebView2 on close. Editor-active memory and the startup distribution still need qualification.
-- The 1.0.0 internal installer is unsigned. Installation on a clean machine, upgrade, removal, and offline WebView2 prerequisites remain open for public release.
+- The 1.1.0 internal installer is unsigned. Installation on a clean machine, upgrade, removal, and offline WebView2 prerequisites remain open for public release.
+- On 1.0.0, capturing via hotkey or tray could leave the dashboard in the image. 1.0.1 applies the dashboard hide to both entry points. A Windows fixture verified the underlying background pixel after hotkey and dashboard-button captures. Selecting a capture from the tray menu remains untested on this patch.
 - Successful copy and paste to independent applications and the 1080p clipboard target remain unverified on the kickoff workstation.
 - The revised Annotation Editor was reviewed in both themes at the default window size. Verify the minimum size in the packaged app and test Ctrl+C immediately after opening with an external paste target.
 - Idle working set after opening and closing the dashboard varied between test runs. A passing isolated run measured 39.2 MiB with one process. An earlier run measured 414.7 MiB with six processes. Repeat measurements with controlled WebView2 profiles and record teardown behavior.

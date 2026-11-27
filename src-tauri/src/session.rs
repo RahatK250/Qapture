@@ -133,7 +133,7 @@ pub fn notify(app: &AppHandle) {
 }
 
 pub fn start_background(app: &AppHandle, mode: Mode, settle_desktop: bool) {
-    if let Err(message) = start(app, mode, false, settle_desktop)
+    if let Err(message) = start(app, mode, settle_desktop)
         && message != BUSY
     {
         app.state::<Diagnostics>().record(Report {
@@ -146,30 +146,23 @@ pub fn start_background(app: &AppHandle, mode: Mode, settle_desktop: bool) {
     }
 }
 
-pub fn start(
-    app: &AppHandle,
-    mode: Mode,
-    hide_dashboard: bool,
-    settle_desktop: bool,
-) -> Result<(), String> {
+pub fn start(app: &AppHandle, mode: Mode, settle_desktop: bool) -> Result<(), String> {
     if mode == Mode::History {
         dashboard::request_history(app);
         return Ok(());
     }
     let started = Instant::now();
     let adjust = mode == Mode::Region && app.state::<Storage>().preferences().adjust_region;
-    let dashboard = hide_dashboard
-        .then(|| app.get_webview_window("main"))
-        .flatten();
     let sessions = app.state::<Sessions>();
     sessions.acquire()?;
-    if let Some(window) = &dashboard
-        && let Err(error) = dashboard::hide_for_capture(window)
-    {
-        sessions.release();
-        let _ = window.show();
-        return Err(format!("Could not hide Qapture before capture ({error})."));
-    }
+    let dashboard = match dashboard::hide_for_capture(app) {
+        Ok(window) => window,
+        Err(error) => {
+            sessions.release();
+            return Err(format!("Could not hide Qapture before capture ({error})."));
+        }
+    };
+    let settle_desktop = settle_desktop || dashboard.is_some();
     let worker_dashboard = dashboard.clone();
     let app_worker = app.clone();
     let thread = std::thread::Builder::new()
@@ -255,7 +248,12 @@ fn run(
 ) -> Result<Outcome, String> {
     let _dpi = screen::PhysicalDpi::enter()?;
     if settle_desktop {
-        unsafe { DwmFlush() };
+        let result = unsafe { DwmFlush() };
+        if result < 0 {
+            return Err(format!(
+                "Windows could not finish updating the desktop (HRESULT {result:#x})."
+            ));
+        }
     }
     if sessions.cancelled.load(Ordering::Acquire) {
         return Ok(Outcome::Cancelled);

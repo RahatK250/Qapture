@@ -18,6 +18,7 @@ use super::{os_error, screen::Frame, wide};
 use crate::geometry::Rect;
 
 const CF_DIB: u32 = 8;
+const CF_UNICODETEXT: u32 = 13;
 
 struct Owner(HWND);
 
@@ -185,6 +186,32 @@ fn publish(rect: Rect, write_pixels: impl FnOnce(&mut [u8])) -> Result<(), Strin
         write_pixels(image);
         GlobalUnlock(memory.0);
     }
+    publish_private(CF_DIB, memory)
+}
+
+fn clipboard_text(text: &str) -> Result<Vec<u16>, String> {
+    if text.is_empty() || text.contains('\0') {
+        return Err("The text is empty or contains an unsupported character.".into());
+    }
+    Ok(wide(&text.replace("\r\n", "\n").replace('\n', "\r\n")))
+}
+
+#[tauri::command]
+pub async fn copy_ocr_text(text: String) -> Result<(), String> {
+    let units = clipboard_text(&text)?;
+    let memory = ClipboardMemory::new(size_of_val(units.as_slice()))?;
+    let target = unsafe { GlobalLock(memory.0) }.cast::<u16>();
+    if target.is_null() {
+        return Err(os_error("Locking clipboard memory"));
+    }
+    unsafe {
+        ptr::copy_nonoverlapping(units.as_ptr(), target, units.len());
+        GlobalUnlock(memory.0);
+    }
+    publish_private(CF_UNICODETEXT, memory)
+}
+
+fn publish_private(format: u32, memory: ClipboardMemory) -> Result<(), String> {
     let privacy_format = unsafe {
         RegisterClipboardFormatW(wide("ExcludeClipboardContentFromMonitorProcessing").as_ptr())
     };
@@ -198,12 +225,21 @@ fn publish(rect: Rect, write_pixels: impl FnOnce(&mut [u8])) -> Result<(), Strin
         return Err(os_error("Clearing the clipboard"));
     }
     privacy.publish(privacy_format)?;
-    memory.publish(CF_DIB)
+    memory.publish(format)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ocr_clipboard_preserves_unicode_and_windows_line_endings() {
+        assert_eq!(
+            clipboard_text("วันนี้\nEnglish\r\n😀").unwrap(),
+            wide("วันนี้\r\nEnglish\r\n😀")
+        );
+        assert!(clipboard_text("a\0b").is_err());
+    }
 
     #[test]
     fn crop_copies_only_requested_pixels_in_bottom_up_order() {

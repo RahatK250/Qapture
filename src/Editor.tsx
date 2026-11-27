@@ -7,6 +7,8 @@ import { boundsOf, decodeImage, defaultFontSize, imagePoint, inside, resize, sel
 import { applyTextEdit, commit, compose, emptyHistory, encode, imagePacket, imagePixels, redo, renderDocument, restoreDocument, undo, type Document } from './editor-document'
 import { defaults, EditorProperties, type Properties } from './EditorProperties'
 import { ChoiceField } from './ChoiceField'
+import { ScanText } from 'lucide-react'
+import { OcrDialog } from './OcrDialog'
 import type { OutputPreferences } from './History'
 import './editor.css'
 
@@ -73,6 +75,7 @@ export function Editor() {
   const [autoSaveFailed, setAutoSaveFailed] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [ocrImage, setOcrImage] = useState<HTMLCanvasElement>()
   const [exporting, setExporting] = useState<'copy' | 'save' | 'pin'>()
   const [presets, setPresets] = useState(loadPresets)
   const [presetName, setPresetName] = useState('')
@@ -391,6 +394,12 @@ export function Editor() {
     }
   }
 
+  function openOcr() {
+    if (!source.current || gesture.current) return
+    try { setOcrImage(compose(source.current, finishText())) }
+    catch (problem) { setError(String(problem)) }
+  }
+
   async function keepProject() {
     if (keeping || !image) return
     const current = finishText()
@@ -437,7 +446,7 @@ export function Editor() {
   useLayoutEffect(() => { closeRequest.current = () => { void close() } })
 
   const keys = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.key === 'Process' || exporting || autoSaving) return
+    if (ocrImage || event.defaultPrevented || event.isComposing || event.key === 'Process' || exporting || autoSaving) return
     const target = event.target instanceof HTMLElement ? event.target : document.activeElement
     if (event.key === 'Escape' && document.querySelector('.choice-panel:popover-open')) return
     if (presetPanel.current?.matches(':popover-open') && (event.key === 'Escape' || target?.closest('#editor-presets'))) return
@@ -530,6 +539,9 @@ export function Editor() {
       <div className="studio-controls">
         <div className="studio-view-controls">
           <div className="studio-history">
+            <button className="studio-tool" title="Read Thai and English text in the image" onClick={openOcr} disabled={!image || !!draft || !!exporting}>
+              <ScanText size={17} aria-hidden="true" /> OCR
+            </button>
             <button type="button" className="studio-icon" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={() => setHistory(undo)} disabled={!history.past.length || !!draft}>
               <Undo2 size={18} aria-hidden="true" />
             </button>
@@ -663,6 +675,7 @@ export function Editor() {
           <button onClick={() => void keepProject()} disabled={!image || keeping || !!draft}>{reopened ? 'Save copy to History' : 'Save to History'}</button>
         </div>}
       </footer>
+      {ocrImage && <OcrDialog image={ocrImage} onClose={() => setOcrImage(undefined)} />}
     </main>
   )
 }

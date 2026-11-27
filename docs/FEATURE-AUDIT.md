@@ -1,6 +1,6 @@
 # Qapture feature audit
 
-**Current decision, 27 November 2026.** 1.0.0 is packaged for internal use. Both save-path findings from the [0.2.5 review (Thai)](RELEASE-READINESS-0.2.5.th.md) were corrected and retested. Release evidence and outstanding public qualification are in [Project status](PROJECT-STATUS.md). The baseline table below describes 0.1.2.
+**Current decision, 27 November 2026.** 1.1.0 adds offline Thai and English OCR to the internal Windows release. See entry 40 and [Project status](PROJECT-STATUS.md) for the verified workflows. The baseline table below describes 0.1.2.
 
 Baseline is 0.1.2 at `81a0e6b`. The worktree was clean. The packaged dashboard was running on Windows. Verification below includes prior recorded desktop checks where noted. Source entry points are `App.tsx`, `Editor.tsx`, `session.rs`, `native/overlay.rs`, `shortcuts.rs`, and the tray and settings modules.
 
@@ -34,7 +34,7 @@ Baseline status for every item is **MISSING**.
 | Expected vs Actual and side-by-side | Reuse local image decoding and native-pixel rendering. Define independent layout and captions before exposing export. |
 | Stitching and multiple-image canvas | Add a document layout and bounded memory for multiple buffers. Stitching needs overlap matching and manual correction. |
 | Scrolling capture | Needs consented window scrolling, repeatable frame capture and sticky-element handling. Test against representative apps. |
-| Thai and English OCR | Evaluate locally installed recognition languages and Thai accuracy. Keep processing offline. |
+| Thai and English OCR | Released in 1.1.0 with bundled models. Validate accuracy on representative team captures. |
 | Spotlight and advanced magnifier | Can reuse a frozen frame. Validate pointer tracking, color sampling and scaled displays. |
 | Screen recording and GIF | Evaluate Windows Graphics Capture, encoder availability, capture indicators and temporary storage. |
 | Templates and automation actions | Reuse the document model once stable. Define local actions and explicit file-write settings. |
@@ -82,7 +82,7 @@ The current Windows candidate rendered all eleven drawing and effect tools succe
 | 13 | Line | Verify endpoints and flattened export. |
 | 14 | Freehand | Drawing exercised in the fixture. Check fine strokes at multiple zoom levels. |
 | 15 | Highlighter | Check opacity and underlying pixels in the export. |
-| 16 | Thai / English Text | Fixture rendered multiline text. Physical Thai input and IME are pending. |
+| 16 | Thai / English Text | Fixture rendered multiline text. During 1.0.0 internal acceptance the owner confirmed typing Thai in the editor on their machine. |
 | 17 | Auto Step Number | Check numbering, duplicate and reopen. |
 | 18 | Blur | Check bounds, effect order and responsiveness at 4K. |
 | 19 | Mosaic | Check bounds, effect order and responsiveness at 4K. |
@@ -106,7 +106,7 @@ The current Windows candidate rendered all eleven drawing and effect tools succe
 | 37 | Expected vs Actual Comparison | Missing. Depends on multi-image documents. |
 | 38 | Image Stitching | Missing. Needs alignment and a bounded output. |
 | 39 | Scrolling Capture | Missing. Needs platform and application compatibility testing. |
-| 40 | Thai / English OCR | Missing. Needs offline language and accuracy validation. |
+| 40 | Thai / English OCR | Implemented in 1.1.0. The production editor fixture recognized Thai and English offline and excluded text outside the crop and under solid redaction. Accuracy on broader team samples is open. |
 | 41 | Multiple Image Canvas | Missing. Needs a multi-source document and export model. |
 | 42 | Export PNG / JPG / WebP | Pillow independently decoded all three 0.2.4 browser-encoded outputs, including WebP, with expected dimensions and an opaque black center sample. Verify crop edges and native file delivery on the signed RC. |
 | 43 | System Tray | Fixture verified close-to-tray. Exercise all menu actions and quit. |

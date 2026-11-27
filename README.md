@@ -6,11 +6,13 @@ Qapture is a local-first Windows capture and markup app. Its quick editor lets y
 
 ## Install or update
 
-The 1.0.0 Windows x64 package is prepared for internal team distribution. Build and validation details are in [project status](docs/PROJECT-STATUS.md).
+The 1.1.0 Windows x64 package is prepared for internal team distribution. Build and validation details are in [project status](docs/PROJECT-STATUS.md).
 
 Run the x64 NSIS installer for the new version. To update an existing installation, choose **Quit Qapture** in the tray before running the installer, and select the option to keep the existing installation if prompted. The installer and a standalone executable are listed in [project status](docs/PROJECT-STATUS.md).
 
 ## Use Qapture
+
+For text extraction, capture a region or import an image, then click **OCR** beside Undo in the editor. Thai and English recognition models come with the app and work offline. Crop to a paragraph for a more focused result. Check the recognized text, correct any characters, then choose **Copy text**. Escape returns to the image.
 
 1. Run `Qapture.exe`. Closing the dashboard leaves Qapture in the tray. Choose **Quit Qapture** from the tray to exit.
 2. Use **Alt+A** for a region, **Alt+S** to copy the full desktop, **Alt+W** to select a visible window, and **Alt+Q** to open History on a new installation. Existing installations keep their recorded keys. Check **Keyboard shortcuts** for the active keys. If a key is busy, use **Edit** or **Use available shortcut**.

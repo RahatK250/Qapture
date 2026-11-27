@@ -56,7 +56,7 @@ fn dashboard_ready(diagnostics: State<'_, Diagnostics>) {
 
 #[tauri::command]
 fn start_capture(app: AppHandle, mode: Mode) -> Result<(), String> {
-    session::start(&app, mode, true, true)
+    session::start(&app, mode, true)
 }
 
 #[tauri::command]
@@ -146,6 +146,7 @@ fn main() {
             set_editor_text_input,
             editor::load_edit_image,
             editor::copy_edited_image,
+            native::clipboard::copy_ocr_text,
             export::save_edited_image,
             export::choose_export_folder,
             export::save_to_export_folder,

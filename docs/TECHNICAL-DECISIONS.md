@@ -1,5 +1,9 @@
 # Technical decisions
 
+## Offline text recognition
+
+Run Tesseract.js in a dedicated editor worker using packaged LSTM cores and Thai and English models. Closing the dialog releases its workers and text. Recognition uses the rendered export crop so the worker receives only visible pixels. Its models load from the app origin with caching disabled. The editor-only text copy command uses the same Windows clipboard privacy marker as image copy.
+
 ## File publication and close ordering
 
 Use a uniquely created temporary file on the destination volume, flush its contents, then persist it with overwrite permission for an explicit Save as. Generated filenames use no-clobber publication. Editor close reads current storage preferences, shares an in-flight preference read, and waits for the original image and restored marks before Auto Save. Failure keeps the window open with retry through Close or an explicit discard action.
@@ -40,7 +44,7 @@ Store region adjustment with local preferences. The native capture coordinator r
 
 Identify presets by tool and name. Older presets have no tool metadata, so keep them available in an earlier-presets group and let users save a copy for the active tool.
 
-For dashboard capture buttons, disable DWM transitions on the dashboard before hiding it, confirm that Windows reports it hidden, then flush the compositor before sampling the desktop. This prevents the closing animation from appearing in the frozen frame.
+Every screen capture checks the dashboard's native window state after acquiring the capture session. A visible, non-minimized dashboard has its DWM transitions disabled and is hidden before the worker flushes the compositor and samples the desktop. Only a dashboard hidden for this capture is restored on cancellation, error, full-desktop copy or editor close. The same rule applies to buttons, global shortcuts and tray actions.
 
 Paint the backdrop from a pre-dimmed GDI bitmap and paint the selection from the original snapshot. This gives the same dimming across monitors and keeps the selected pixels unchanged. Crop on pointer release and pass only the crop through Tauri's binary IPC to an editor-only capability. Use a second Canvas 2D layer for vector marks and keep the original pixels separately. Reuse the native Windows clipboard path for the composited image.
 

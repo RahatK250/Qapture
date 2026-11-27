@@ -32,6 +32,15 @@
 .studio-properties input[type="range"] { width: 64px; }
 .studio-properties input[type="color"] { width: 28px; height: 25px; padding: 2px; }
 .studio-history { display: flex; }
+.ocr-dialog { margin: auto; width: min(510px, 92vw); padding: 20px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 48px #0005; }
+.ocr-dialog::backdrop { background: #0b0b1680; }
+.ocr-dialog header, .ocr-dialog footer { display: flex; align-items: center; gap: 10px; }
+.ocr-dialog header > svg { color: var(--accent); }
+.ocr-dialog h2 { flex: 1; font-size: 19px; font-weight: 650; }
+.ocr-dialog p, .ocr-dialog footer span { color: var(--muted); font-size: 13px; }
+.ocr-dialog textarea, .ocr-status { width: 100%; margin-block: 15px; padding: 12px; background: var(--inset); border: 1px solid var(--line); border-radius: 7px; }
+.ocr-dialog textarea { height: min(32vh, 240px); resize: vertical; font: inherit; line-height: 1.6; color: var(--ink); }
+.ocr-dialog footer span { flex: 1; }
 .studio-object-actions { display: flex; flex-wrap: wrap; }
 .studio-project { display: flex; gap: 4px; margin-left: auto; max-width: 100%; min-width: 0; }
 .studio-project label { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }

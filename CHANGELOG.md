@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 · Internal Windows x64 release · 27 November 2026
+
+- Select **OCR** in the editor to extract Thai and English text on-device. Review and edit the result before copying it. The recognizer reads the same crop and visible annotations as image export.
+
+## 1.0.1 · Internal Windows x64 patch · 27 November 2026
+
+- Global shortcuts and tray capture actions now hide an open dashboard before capturing the screen. Cancelling or closing the editor returns to the dashboard if it was visible when capture started.
+
 ## 1.0.0 · Internal Windows x64 release · 27 November 2026
 
 - Closing the editor waits for storage preferences and the capture when Auto Save is enabled. A failed read or write leaves the editor open for a retry or explicit discard.

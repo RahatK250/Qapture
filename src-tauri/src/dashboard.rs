@@ -5,7 +5,15 @@ use windows_sys::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetW
 
 use crate::session::{self, Phase, Sessions};
 
-pub fn hide_for_capture(window: &WebviewWindow) -> Result<(), String> {
+pub fn hide_for_capture(app: &AppHandle) -> Result<Option<WebviewWindow>, String> {
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(None);
+    };
+    if !window.is_visible().map_err(|error| error.to_string())?
+        || window.is_minimized().map_err(|error| error.to_string())?
+    {
+        return Ok(None);
+    }
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     let disabled = 1_i32;
     // A hidden HWND can still appear in BitBlt while DWM animates it out.
@@ -24,10 +32,14 @@ pub fn hide_for_capture(window: &WebviewWindow) -> Result<(), String> {
     }
     window.hide().map_err(|error| error.to_string())?;
     // The visibility query runs after the queued hide on the window thread.
-    if window.is_visible().map_err(|error| error.to_string())? {
-        return Err("The dashboard is still visible.".into());
+    match window.is_visible() {
+        Ok(false) => Ok(Some(window)),
+        Ok(true) => Err("The dashboard is still visible.".into()),
+        Err(error) => {
+            let _ = window.show();
+            Err(error.to_string())
+        }
     }
-    Ok(())
 }
 
 #[derive(Default)]
