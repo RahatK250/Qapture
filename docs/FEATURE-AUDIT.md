@@ -1,6 +1,6 @@
 # Qapture feature audit
 
-**Current decision, 27 November 2026.** 1.1.0 adds offline Thai and English OCR to the internal Windows release. See entry 40 and [Project status](PROJECT-STATUS.md) for the verified workflows. The baseline table below describes 0.1.2.
+**Current decision, 29 November 2026.** 1.1.0 adds offline Thai and English OCR to the internal Windows release. See entry 40 and [Project status](PROJECT-STATUS.md) for the verified workflows. The baseline table below describes 0.1.2.
 
 Baseline is 0.1.2 at `81a0e6b`. The worktree was clean. The packaged dashboard was running on Windows. Verification below includes prior recorded desktop checks where noted. Source entry points are `App.tsx`, `Editor.tsx`, `session.rs`, `native/overlay.rs`, `shortcuts.rs`, and the tray and settings modules.
 

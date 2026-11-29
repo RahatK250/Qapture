@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Clipboard, ScanText, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { encode } from './editor-document'
+import workerHandler from './ocr-worker.js?raw'
+
+async function asset(file: string, signal: AbortSignal) {
+  const response = await fetch('/ocr/' + file, { signal })
+  if (!response.ok) throw Error('The OCR asset could not be loaded.')
+  return response.blob()
+}
 
 export function OcrDialog({ image, onClose }: { image: HTMLCanvasElement; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -17,26 +24,39 @@ export function OcrDialog({ image, onClose }: { image: HTMLCanvasElement; onClos
   }, [])
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     let worker: Worker | undefined
-    const fail = () => {
+    let url: string | undefined
+    const release = () => {
       worker?.terminate()
-      if (active) setStatus('failed')
+      if (url) URL.revokeObjectURL(url)
     }
-    void encode(image, 'image/png').then((png) => {
-      if (!active) return
-      worker = new Worker(new URL('./ocr.worker.ts', import.meta.url), { type: 'module' })
+    const fail = () => {
+      release()
+      if (!controller.signal.aborted) setStatus('failed')
+    }
+    // Load packaged assets in the WebView document. Its worker needs no network or app-origin fetches.
+    void Promise.all([
+      asset('tesseract-core-lstm.wasm.js', controller.signal),
+      Promise.all(['tha', 'eng'].map(async language => ({
+        language, compressed: await asset(language + '.traineddata.gz', controller.signal),
+      }))),
+      encode(image, 'image/png'),
+    ]).then(([core, models, png]) => {
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(new Blob([core, '\n;', workerHandler], { type: 'text/javascript' }))
+      worker = new Worker(url)
       worker.onerror = fail
       worker.onmessage = ({ data }) => {
         if (data.error) { fail(); return }
-        worker?.terminate()
-        if (!active) return
+        release()
+        if (controller.signal.aborted) return
         setText(data.text)
         setStatus(data.text ? 'ready' : 'empty')
       }
-      worker.postMessage(png)
+      worker.postMessage({ png, models })
     }).catch(fail)
-    return () => { active = false; worker?.terminate() }
+    return () => { controller.abort(); release() }
   }, [image, attempt])
 
   async function copy(value: string) {

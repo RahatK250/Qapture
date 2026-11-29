@@ -2,7 +2,7 @@
 
 ## Offline text recognition
 
-Run Tesseract.js in a dedicated editor worker using packaged LSTM cores and Thai and English models. Closing the dialog releases its workers and text. Recognition uses the rendered export crop so the worker receives only visible pixels. Its models load from the app origin with caching disabled. The editor-only text copy command uses the same Windows clipboard privacy marker as image copy.
+Run the packaged Tesseract LSTM core in a disposable Web Worker. The editor document loads the core and both language models from the app origin and passes them to the worker in memory. This also works with the WebView2 app protocol. Recognition receives the rendered export crop, including annotations and solid redactions. Closing the dialog releases the worker and its text. The editor-only text copy command uses the same Windows clipboard privacy marker as image copy.
 
 ## File publication and close ordering
 

@@ -9,14 +9,8 @@ function prepareOcrAssets() {
   const output = 'public/ocr'
   mkdirSync(output, { recursive: true })
   const copy = (source: string, name: string) => copyFileSync(join('node_modules', source), join(output, name))
-  copy('tesseract.js/dist/worker.min.js', 'worker.min.js')
-  copy('tesseract.js/dist/worker.min.js.LICENSE.txt', 'worker.min.js.LICENSE.txt')
-  copy('tesseract.js/LICENSE.md', 'tesseract-license.txt')
   copy('tesseract.js-core/LICENSE', 'core-license.txt')
-  for (const variant of ['', '-simd', '-relaxedsimd']) {
-    const name = `tesseract-core${variant}-lstm.wasm.js`
-    copy(`tesseract.js-core/${name}`, name)
-  }
+  copy('tesseract.js-core/tesseract-core-lstm.wasm.js', 'tesseract-core-lstm.wasm.js')
   for (const lang of ['tha', 'eng']) {
     const name = `${lang}.traineddata.gz`
     copy(`@tesseract.js-data/${lang}/4.0.0_best_int/${name}`, name)

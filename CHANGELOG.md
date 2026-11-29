@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 · Internal Windows x64 release · 27 November 2026
+## 1.1.0 · Internal Windows x64 release · 29 November 2026
 
 - Select **OCR** in the editor to extract Thai and English text on-device. Review and edit the result before copying it. The recognizer reads the same crop and visible annotations as image export.
 

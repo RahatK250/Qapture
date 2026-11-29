@@ -1,5 +1,17 @@
 # Project status
 
+## 1.1.0 internal · 29 November 2026
+
+The unsigned Windows x64 installer, standalone program and SHA-256 manifest are in `.local/release-1.1.0-internal/`. Open a capture in the editor and click **OCR** to read Thai and English, correct the result and copy text. Both models ship with the app.
+
+| Evidence | Result |
+| --- | --- |
+| Automated build | Lint, 21 frontend unit tests, production build, Rust fmt, Clippy and 19 Rust tests passed. The NSIS archive passed its integrity check. |
+| Browser interaction | `scripts/Test-Ocr.mjs` exercised real recognition with the production CSP. It checked Thai and English output, crop and solid-redaction boundaries, editing and copy routing, cancellation, missing-model retry, and blank input. All five editor-close regression scenarios also passed. |
+| Packaged Windows app | The initial worker-loading approach passed in Chromium and failed in packaged WebView2. With assets loaded by the editor document, the executable extracted from the final installer recognized “ทดสอบภาษาไทย” and “Invoice 12345”. The result accepted a Thai correction and Esc dismissed the dialog. |
+| Accuracy observation | On a synthetic Tahoma sample, “วันนี้มีน้ำ 2 แก้ว” lost tone marks in the first two words. The editable review step allows correction before copying. |
+| Manual / unexecuted | Team acceptance, accuracy on ordinary team screenshots, in-place upgrade, and pasting OCR output into an external Windows application remain open. Copy routing and UTF-16 preparation were tested without overwriting the owner's clipboard. |
+
 ## 1.0.1 internal · 27 November 2026
 
 Use the unsigned x64 NSIS installer in `.local/release-1.0.1-internal/`. The directory also contains the standalone executable and SHA-256 manifest.
