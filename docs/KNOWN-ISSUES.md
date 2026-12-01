@@ -6,7 +6,8 @@
 - The native overlay stays on top while a selection is active. A system menu can delay keyboard focus. Click the overlay to resume keyboard interaction or right-click to cancel.
 - The native overlay bounds the virtual desktop to 64 megapixels and limits each selection dimension to fewer than 32,767 pixels.
 - The main window releases WebView2 on close. Editor-active memory and the startup distribution still need qualification.
-- The 1.1.0 internal installer is unsigned. Installation on a clean machine, upgrade, removal, and offline WebView2 prerequisites remain open for public release.
+- The 1.1.1 internal installer is unsigned. Installation on a clean machine, upgrade, removal, and offline WebView2 prerequisites remain open for public release.
+- The overlay repaint fix passed synthetic drag and pixel checks on Windows. High-refresh and mixed-DPI drag smoothness still need hands-on verification.
 - On 1.0.0, capturing via hotkey or tray could leave the dashboard in the image. 1.0.1 applies the dashboard hide to both entry points. A Windows fixture verified the underlying background pixel after hotkey and dashboard-button captures. Selecting a capture from the tray menu remains untested on this patch.
 - Successful copy and paste to independent applications and the 1080p clipboard target remain unverified on the kickoff workstation.
 - The revised Annotation Editor was reviewed in both themes at the default window size. Verify the minimum size in the packaged app and test Ctrl+C immediately after opening with an external paste target.

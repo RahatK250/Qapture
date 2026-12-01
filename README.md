@@ -6,7 +6,7 @@ Qapture is a local-first Windows capture and markup app. Its quick editor lets y
 
 ## Install or update
 
-The 1.1.0 Windows x64 package is prepared for internal team distribution. Build and validation details are in [project status](docs/PROJECT-STATUS.md).
+The 1.1.1 Windows x64 package is prepared for internal team distribution. Build and validation details are in [project status](docs/PROJECT-STATUS.md).
 
 Run the x64 NSIS installer for the new version. To update an existing installation, choose **Quit Qapture** in the tray before running the installer, and select the option to keep the existing installation if prompted. The installer and a standalone executable are listed in [project status](docs/PROJECT-STATUS.md).
 

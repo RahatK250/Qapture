@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Qapture",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "identifier": "app.qapture.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -14,7 +14,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Qapture 1.1.0",
+        "title": "Qapture 1.1.1",
         "width": 920,
         "height": 740,
         "preventOverflow": true,
@@ -26,7 +26,7 @@
       {
         "label": "editor",
         "create": false,
-        "title": "Qapture 1.1.0 — Annotation Editor",
+        "title": "Qapture 1.1.1 — Annotation Editor",
         "url": "index.html?view=editor",
         "width": 1280,
         "height": 840,

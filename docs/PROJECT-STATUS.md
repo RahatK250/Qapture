@@ -1,5 +1,17 @@
 # Project status
 
+## 1.1.1 internal · 1 December 2026
+
+The unsigned x64 installer, standalone program and SHA-256 manifest are in `.local/release-1.1.1-internal/`.
+
+| Evidence | Result |
+| --- | --- |
+| Source finding | Every pointer step invalidated both entire selections and the dimensions panel. WM_PAINT drew the dimmed and bright images directly to the overlay in separate passes. |
+| Automated | Frontend lint, 21 frontend tests, production build, Rust formatting, Clippy, and 21 Rust unit tests passed. One additional interactive Windows test ran explicitly. The package passed the NSIS archive integrity check. |
+| Native Windows drag | The interactive test drove the production overlay with a synthetic desktop. It checked reverse dragging, shrinking, moving, undoing the magnifier's old visual footprint, and the final committed rectangle. No clipboard writes or user captures were needed. |
+| Timing | Three alternating debug runs per version, each with 120 large-selection pointer updates. The p95 time for dispatch plus synchronous WM_PAINT ranged from 2.41–2.68 ms on 1.1.0 and 0.22–0.40 ms on 1.1.1. These timings cover application painting on this workstation. Display refresh and end-to-end input latency were not measured. |
+| Manual / unexecuted | Physical-mouse feel on the owner's display, high-refresh hardware, and a mixed-DPI two-monitor drag on the new package remain unverified. |
+
 ## 1.1.0 internal · 29 November 2026
 
 The unsigned Windows x64 installer, standalone program and SHA-256 manifest are in `.local/release-1.1.0-internal/`. Open a capture in the editor and click **OCR** to read Thai and English, correct the result and copy text. Both models ship with the app.

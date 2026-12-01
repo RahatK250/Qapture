@@ -9,7 +9,7 @@ use std::{
 };
 
 use windows_sys::Win32::{
-    Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM},
+    Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
     Graphics::{
         Dwm::DwmFlush,
         Gdi::{
@@ -111,6 +111,63 @@ enum Operation {
     Resize(Rect),
 }
 
+fn resize_handle(rect: Rect) -> Rect {
+    Rect {
+        left: rect.left.max(rect.right - 7),
+        top: rect.top.max(rect.bottom - 7),
+        ..rect
+    }
+}
+
+// Everything strictly inside both selections stays bright. Only the changed
+// strips and the one-pixel frames need painting; resize handles are tracked separately.
+fn selection_damage(before: Option<Rect>, after: Option<Rect>, mut dirty: impl FnMut(Rect)) {
+    if before == after {
+        return;
+    }
+    let interior = before.zip(after).map(|(old, new)| {
+        let overlap = old.intersection(new);
+        Rect {
+            left: overlap.left + 1,
+            top: overlap.top + 1,
+            right: overlap.right - 1,
+            bottom: overlap.bottom - 1,
+        }
+    });
+    for rect in before.into_iter().chain(after) {
+        let Some(keep) = interior.filter(|area| area.has_area()) else {
+            dirty(rect);
+            continue;
+        };
+        for strip in [
+            Rect {
+                bottom: keep.top,
+                ..rect
+            },
+            Rect {
+                top: keep.bottom,
+                ..rect
+            },
+            Rect {
+                top: keep.top,
+                bottom: keep.bottom,
+                right: keep.left,
+                ..rect
+            },
+            Rect {
+                top: keep.top,
+                bottom: keep.bottom,
+                left: keep.right,
+                ..rect
+            },
+        ] {
+            if strip.has_area() {
+                dirty(strip);
+            }
+        }
+    }
+}
+
 impl Drag {
     fn rect(self, bounds: Rect) -> Rect {
         match self.operation {
@@ -172,7 +229,7 @@ impl Overlay<'_> {
 
     fn track(&self, window: HWND, point: Point) {
         let before = self.visible_selection();
-        let magnifier = self.magnifier_rect();
+        let magnifier = self.magnifier.get().then(|| self.magnifier_rect());
         self.pointer.set(point);
         if let Some(windows) = &self.windows {
             self.hover.set(
@@ -189,7 +246,7 @@ impl Overlay<'_> {
             }));
         }
         self.invalidate(window, before);
-        if self.magnifier.get() {
+        if let Some(magnifier) = magnifier {
             unsafe {
                 InvalidateRect(window, &magnifier.into(), 0);
                 InvalidateRect(window, &self.magnifier_rect().into(), 0);
@@ -248,16 +305,23 @@ impl Overlay<'_> {
     }
 
     fn invalidate(&self, window: HWND, before: Option<Rect>) {
-        for rect in before.into_iter().chain(self.visible_selection()) {
-            let dirty = RECT {
-                left: rect.left - 2,
-                top: rect.top - 2,
-                right: rect.right + 2,
-                bottom: rect.bottom + 2,
-            };
-            unsafe { InvalidateRect(window, &dirty, 0) };
+        let after = self.visible_selection();
+        if before == after {
+            return;
         }
-        unsafe { InvalidateRect(window, &self.chrome.panel.into(), 0) };
+        let invalidate = |rect: Rect| unsafe {
+            InvalidateRect(window, &rect.into(), 0);
+        };
+        selection_damage(before, after, invalidate);
+        if self.adjust && self.windows.is_none() {
+            for rect in before.into_iter().chain(after) {
+                invalidate(resize_handle(rect));
+            }
+        }
+        let dimensions = |rect: Rect| (rect.width(), rect.height());
+        if before.map(dimensions) != after.map(dimensions) {
+            invalidate(self.chrome.panel);
+        }
     }
 
     fn point(&self, value: LPARAM) -> Point {
@@ -283,17 +347,7 @@ impl Overlay<'_> {
                     }
                     fill(dc, rect, BORDER, true);
                     if self.adjust && self.windows.is_none() {
-                        fill(
-                            dc,
-                            Rect {
-                                left: rect.right - 7,
-                                top: rect.bottom - 7,
-                                right: rect.right,
-                                bottom: rect.bottom,
-                            },
-                            BORDER,
-                            false,
-                        );
+                        fill(dc, resize_handle(rect), BORDER, false);
                     }
                 }
                 if self.chrome.panel.intersection(dirty).has_area() {
@@ -559,7 +613,8 @@ pub fn select(
     };
     let window = unsafe {
         CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+            // Present the shade, selection, panel and magnifier together at EndPaint.
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_COMPOSITED,
             wide(CLASS_NAME).as_ptr(),
             wide("Qapture region selection").as_ptr(),
             WS_POPUP,
@@ -614,5 +669,81 @@ fn run_overlay(
                 DispatchMessageW(&message);
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod desktop_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn damage_covers_every_changed_fill_or_border_pixel() {
+        let cases = [
+            None,
+            Some(rect(1, 2, 14, 16)),
+            Some(rect(2, 1, 13, 16)),
+            Some(rect(4, 8, 5, 9)),
+            Some(rect(1, 2, 2, 16)),
+            Some(rect(20, 20, 28, 28)),
+        ];
+        for before in cases {
+            for after in cases {
+                let mut damage = Vec::new();
+                selection_damage(before, after, |strip| damage.push(strip));
+                for y in 0..30 {
+                    for x in 0..30 {
+                        let point = Point { x, y };
+                        let layer = |selection: Option<Rect>| match selection {
+                            Some(r) if r.contains(point) => {
+                                if x == r.left
+                                    || x == r.right - 1
+                                    || y == r.top
+                                    || y == r.bottom - 1
+                                {
+                                    2
+                                } else {
+                                    1
+                                }
+                            }
+                            _ => 0,
+                        };
+                        if layer(before) != layer(after) {
+                            assert!(damage.iter().any(|r| r.contains(point)));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(resize_handle(rect(4, 8, 5, 9)), rect(4, 8, 5, 9));
+    }
+
+    #[test]
+    fn a_small_drag_step_skips_the_large_unchanged_interior() {
+        let before = rect(10, 20, 1930, 1100);
+        let after = Rect {
+            right: before.right + 1,
+            bottom: before.bottom + 1,
+            ..before
+        };
+        let mut area = 0;
+        selection_damage(Some(before), Some(after), |r| {
+            area += r.width() * r.height()
+        });
+        assert!(area < before.width() * before.height() / 100);
+        selection_damage(Some(after), Some(after), |_| {
+            panic!("stationary selection was invalidated")
+        });
     }
 }

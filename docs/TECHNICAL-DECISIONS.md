@@ -1,5 +1,9 @@
 # Technical decisions
 
+## Region selection painting
+
+The native overlay uses the Win32 composited window style so each paint presents the completed selection and controls. When selection geometry changes, keep the shared bright interior valid and invalidate the surrounding strips and resize handles. Invalidate the dimensions panel when its displayed dimensions change and both magnifier locations when the lens moves. Windows combines pending invalidations until WM_PAINT. The capture worker retains the original pixels for the editor.
+
 ## Offline text recognition
 
 Run the packaged Tesseract LSTM core in a disposable Web Worker. The editor document loads the core and both language models from the app origin and passes them to the worker in memory. This also works with the WebView2 app protocol. Recognition receives the rendered export crop, including annotations and solid redactions. Closing the dialog releases the worker and its text. The editor-only text copy command uses the same Windows clipboard privacy marker as image copy.
