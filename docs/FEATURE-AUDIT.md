@@ -1,6 +1,6 @@
 # Qapture feature audit
 
-**Current decision, 1 December 2026.** 1.1.1 improves region-selection painting during dragging and resizing. See [Project status](PROJECT-STATUS.md) for the Windows pixel checks, timing comparison and open display tests. The baseline table below describes 0.1.2.
+**Current decision, 2 December 2026.** Version 1.2.0 implements multi-image editing and updates offline OCR. Windows WebView2 capture and production browser results are recorded in [Project status](PROJECT-STATUS.md). The baseline table below describes 0.1.2.
 
 Baseline is 0.1.2 at `81a0e6b`. The worktree was clean. The packaged dashboard was running on Windows. Verification below includes prior recorded desktop checks where noted. Source entry points are `App.tsx`, `Editor.tsx`, `session.rs`, `native/overlay.rs`, `shortcuts.rs`, and the tray and settings modules.
 
@@ -32,7 +32,7 @@ Baseline status for every item is **MISSING**.
 | Feature | Feasibility, dependencies and remaining work |
 | --- | --- |
 | Expected vs Actual and side-by-side | Reuse local image decoding and native-pixel rendering. Define independent layout and captions before exposing export. |
-| Stitching and multiple-image canvas | Add a document layout and bounded memory for multiple buffers. Stitching needs overlap matching and manual correction. |
+| Stitching and multiple-image canvas | 1.2.0 supports manually arranged image layers. Automatic stitching needs overlap matching and manual correction. |
 | Scrolling capture | Needs consented window scrolling, repeatable frame capture and sticky-element handling. Test against representative apps. |
 | Thai and English OCR | Released in 1.1.0 with bundled models. Validate accuracy on representative team captures. |
 | Spotlight and advanced magnifier | Can reuse a frozen frame. Validate pointer tracking, color sampling and scaled displays. |
@@ -106,8 +106,8 @@ The current Windows candidate rendered all eleven drawing and effect tools succe
 | 37 | Expected vs Actual Comparison | Missing. Depends on multi-image documents. |
 | 38 | Image Stitching | Missing. Needs alignment and a bounded output. |
 | 39 | Scrolling Capture | Missing. Needs platform and application compatibility testing. |
-| 40 | Thai / English OCR | Implemented in 1.1.0. The production editor fixture recognized Thai and English offline and excluded text outside the crop and under solid redaction. Accuracy on broader team samples is open. |
-| 41 | Multiple Image Canvas | Missing. Needs a multi-source document and export model. |
+| 40 | Thai / English OCR | Implemented in 1.1.0. The production editor fixture recognized Thai and English offline and excluded text outside the crop and under solid redaction. 1.2.0 adds automatic line detection and a sparse-label mode. Accuracy on broader team samples is open. |
+| 41 | Multiple Image Canvas | Implemented in 1.2.0. Add, arrange, export and reopen editable captures. Native repeat/cancel and production editor project round-trip checked. |
 | 42 | Export PNG / JPG / WebP | Pillow independently decoded all three 0.2.4 browser-encoded outputs, including WebP, with expected dimensions and an opaque black center sample. Verify crop edges and native file delivery on the signed RC. |
 | 43 | System Tray | Fixture verified close-to-tray. Exercise all menu actions and quit. |
 | 44 | Global Hotkeys | Fixture checked region/full desktop. Verify all four actions on a clean profile. |

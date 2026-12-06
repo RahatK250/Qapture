@@ -14,6 +14,11 @@ pub fn hide_for_capture(app: &AppHandle) -> Result<Option<WebviewWindow>, String
     {
         return Ok(None);
     }
+    hide_capture_window(&window)?;
+    Ok(Some(window))
+}
+
+pub fn hide_capture_window(window: &WebviewWindow) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     let disabled = 1_i32;
     // A hidden HWND can still appear in BitBlt while DWM animates it out.
@@ -27,14 +32,14 @@ pub fn hide_for_capture(app: &AppHandle) -> Result<Option<WebviewWindow>, String
     };
     if result < 0 {
         return Err(format!(
-            "Could not disable dashboard transitions (HRESULT {result:#x})."
+            "Could not disable window transitions (HRESULT {result:#x})."
         ));
     }
     window.hide().map_err(|error| error.to_string())?;
     // The visibility query runs after the queued hide on the window thread.
     match window.is_visible() {
-        Ok(false) => Ok(Some(window)),
-        Ok(true) => Err("The dashboard is still visible.".into()),
+        Ok(false) => Ok(()),
+        Ok(true) => Err("The Qapture window is still visible.".into()),
         Err(error) => {
             let _ = window.show();
             Err(error.to_string())

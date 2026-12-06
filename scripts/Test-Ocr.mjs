@@ -1,4 +1,4 @@
-/* global window, document, location */
+/* global window, document, location, Worker */
 import assert from 'node:assert/strict'
 import { log } from 'node:console'
 import { readFile } from 'node:fs/promises'
@@ -35,6 +35,12 @@ try {
   const origin = 'http://127.0.0.1:' + server.address().port
   await page.addInitScript(() => {
     window.copies = []
+    if (location.search.includes('baseline')) {
+      const send = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function(message) {
+        document.querySelector('.studio-markup').toBlob(png => send.call(this, { ...message, png, mode: '6' }))
+      }
+    }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'editor' } },
@@ -42,6 +48,7 @@ try {
       async invoke(command, args) {
         if (command === 'copy_ocr_text' || command === 'copy_edited_image') window.copies.push([command, args.text])
         if (command === 'output_preferences') return { autoSave: false }
+        if (command === 'load_edit_document' && location.search.includes('tones')) return null
         if (command === 'load_edit_document') return { title: 'Fixture', document: {
           crop: { x: 0, y: 0, width: 640, height: 150 },
           marks: [{ id: 'cover', tool: 'redact', color: '#000000', width: 1, opacity: 1,
@@ -54,7 +61,15 @@ try {
           const ctx = canvas.getContext('2d')
           ctx.fillStyle = 'white'
           ctx.fillRect(0, 0, 640, 210)
-          if (!location.search.includes('blank')) {
+          if (location.search.includes('tones')) {
+            if (location.search.includes('dark')) {
+              ctx.fillStyle = '#191923'
+              ctx.fillRect(0, 0, canvas.width, canvas.height)
+            }
+            ctx.fillStyle = location.search.includes('dark') ? '#fff' : 'black'
+            ctx.font = '32px Tahoma'
+            ctx.fillText('วันนี้มีน้ำ 2 แก้ว', 4, 35)
+          } else if (!location.search.includes('blank')) {
             ctx.fillStyle = 'black'
             ctx.font = '32px Tahoma'
             ctx.fillText('ภาษาไทย', 16, 41)
@@ -86,6 +101,28 @@ try {
   await page.getByRole('button', { name: 'Copy text' }).click()
   assert.deepEqual(await page.evaluate(() => window.copies), [['copy_ocr_text', 'แก้ไขแล้ว 123']])
   await page.keyboard.press('Escape')
+  await page.goto(origin + '/?view=editor&tones&baseline')
+  await open.click()
+  await result.waitFor({ timeout: 60000 })
+  log('Previous block recognizer, same Thai fixture:', JSON.stringify(await result.inputValue()))
+  await page.goto(origin + '/?view=editor&tones')
+  await open.click()
+  await result.waitFor({ timeout: 60000 })
+  const tones = await result.inputValue()
+  log('Automatic single-line Thai fixture:', JSON.stringify(tones))
+  assert.match(tones, /วันนี้/)
+  assert.match(tones, /2\s*แก้ว/)
+  await page.keyboard.press('Escape')
+  await page.goto(origin + '/?view=editor&tones&dark')
+  await open.click()
+  await result.waitFor({ timeout: 60000 })
+  assert.match(await result.inputValue(), /วันนี้/)
+  await page.goto(origin + '/?view=editor')
+  await open.click()
+  await page.getByRole('button', { name: 'Read using layout: Automatic' }).click()
+  await page.getByRole('button', { name: 'Scattered labels', exact: true }).click()
+  await result.waitFor({ timeout: 60000 })
+  assert.match(await result.inputValue(), /Invoice\s+12345/i)
   await page.goto(origin + '/?view=editor&blank')
   failModel = true
   await open.click()

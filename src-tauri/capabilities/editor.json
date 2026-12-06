@@ -3,6 +3,8 @@
   "description": "Read the selected capture in memory and copy the edited image",
   "windows": ["editor"],
   "permissions": [
+    "allow-capture-layer",
+    "allow-keep-layer-project",
     "allow-load-edit-image",
     "allow-copy-edited-image",
     "allow-copy-ocr-text",

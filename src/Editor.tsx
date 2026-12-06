@@ -4,10 +4,11 @@ import { ArrowDownToLine, ArrowUpRight, Blend, Circle, Clipboard, Crop, Grid2X2,
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import icon from '../src-tauri/icons/icon.ico?url'
 import { boundsOf, decodeImage, defaultFontSize, imagePoint, inside, resize, selectionBox, textFont, textInset, textLineHeight, translate, visibleMark, type ImageSize, type Mark, type Point, type Tool } from './markup'
-import { applyTextEdit, commit, compose, emptyHistory, encode, imagePacket, imagePixels, redo, renderDocument, restoreDocument, undo, type Document } from './editor-document'
+import { applyTextEdit, commit, compose, emptyHistory, encode, imagePacket, imagePixels, redo, renderDocument, undo, type Document } from './editor-document'
 import { defaults, EditorProperties, type Properties } from './EditorProperties'
 import { ChoiceField } from './ChoiceField'
-import { ScanText } from 'lucide-react'
+import { appendCapture, packLayers, rasterize, unpackLayers, type Placement } from './capture-layers'
+import { ScanText, ImagePlus } from 'lucide-react'
 import { OcrDialog } from './OcrDialog'
 import type { OutputPreferences } from './History'
 import './editor.css'
@@ -57,7 +58,10 @@ function loadLastTool(): EditorTool {
 }
 
 export function Editor() {
-  const [image, setImage] = useState<ReturnType<typeof decodeImage>>()
+  const [baseSize, setImage] = useState<ImageSize>()
+  const [placement, setPlacement] = useState<Placement>('right')
+  const [adding, setAdding] = useState(false)
+  const captureActive = useRef(false)
   const [tool, setTool] = useState<EditorTool>(loadLastTool)
   const [preferences, setPreferences] = useState(loadPreferences)
   const [history, setHistory] = useState(emptyHistory)
@@ -81,7 +85,7 @@ export function Editor() {
   const [presetName, setPresetName] = useState('')
   const [presetChoices, setPresetChoices] = useState<Partial<Record<EditorTool, string>>>({})
   const presetPanel = useRef<HTMLDivElement>(null)
-  const opening = useRef<Promise<{ capture: ReturnType<typeof decodeImage>; restored: Document; title?: string }> | null>(null)
+  const opening = useRef<Promise<{ capture: ImageSize; restored: Document; title?: string }> | null>(null)
   const preferencesRequest = useRef<Promise<OutputPreferences> | null>(null)
   const editor = useRef<HTMLElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -94,6 +98,7 @@ export function Editor() {
   const closeActive = useRef(false)
 
   const doc = history.current
+  const image = doc.canvas ?? baseSize
   const selected = doc.marks.find((item) => item.id === selectedId)
   const activeMark = draft && (draft.action === 'move' || draft.action === 'resize') ? draft.mark : selected
   const propertyTool = textEntry?.mark.tool ?? selected?.tool ?? tool
@@ -119,15 +124,9 @@ export function Editor() {
       invoke<ArrayBuffer>('load_edit_image').then(decodeImage),
       invoke<SavedProject | null>('load_edit_document'),
     ]).then(([capture, project]) => {
-      const restored = restoreDocument(project?.document ?? null, capture)
-      const canvas = document.createElement('canvas')
-      canvas.width = capture.width
-      canvas.height = capture.height
-      const context = canvas.getContext('2d')
-      if (!context) throw Error('Could not prepare the capture for editing.')
-      context.putImageData(new ImageData(capture.pixels, capture.width, capture.height), 0, 0)
-      source.current = canvas
-      return { capture, restored, title: project?.title }
+      const { restored, base } = unpackLayers(project?.document ?? null, capture)
+      source.current = base
+      return { capture: { width: base.width, height: base.height }, restored, title: project?.title }
     })
     void opening.current.then(({ capture, restored, title }) => {
       if (!active) return
@@ -199,8 +198,8 @@ export function Editor() {
     })
     if (draft?.action === 'draw') marks = [...marks, draft.mark]
     if (textEntry?.isNew && textEntry.mark.background) marks = [...marks, textEntry.mark]
-    renderDocument(preview.current, source.current, marks)
-  }, [image, doc.marks, draft, textEntry])
+    renderDocument(preview.current, source.current, marks, !!doc.canvas)
+  }, [image, doc.marks, doc.canvas, draft, textEntry])
 
   useLayoutEffect(() => {
     const input = textInput.current
@@ -382,7 +381,9 @@ export function Editor() {
         await invoke('pin_image', imagePacket(composed))
         setNotice('Pinned above other windows')
       } else {
-        if (current.crop) {
+        if (current.canvas) {
+          await invoke('copy_edited_image', imagePacket(composed), { headers: { 'X-Qapture-Canvas': '1' } })
+        } else if (current.crop) {
           await invoke('copy_edited_image', imagePacket(composed), { headers: { 'X-Qapture-Cropped': '1' } })
         } else await invoke('copy_edited_image', new Uint8Array(imagePixels(composed).buffer))
         setNotice('Copied to clipboard')
@@ -392,6 +393,28 @@ export function Editor() {
     } finally {
       setExporting(undefined)
     }
+  }
+
+  async function addCapture() {
+    if (!source.current || captureActive.current || closeActive.current || exporting || keeping || gesture.current) return
+    if (doc.crop) { setError('Reset the export crop before adding another capture.'); return }
+    const current = finishText()
+    captureActive.current = true
+    setAdding(true)
+    setError('')
+    setNotice('')
+    try {
+      const packet = await invoke<ArrayBuffer>('capture_layer')
+      if (!packet.byteLength) return
+      const id = crypto.randomUUID()
+      const next = appendCapture(current, source.current, rasterize(decodeImage(packet)), placement, id)
+      edit(() => next)
+      setTool('select')
+      setSelectedId(id)
+      setZoom(undefined)
+      setNotice('Capture added. Drag the image to move it, or drag its corner to resize.')
+    } catch (problem) { setError(String(problem)) }
+    finally { captureActive.current = false; setAdding(false) }
   }
 
   function openOcr() {
@@ -407,7 +430,9 @@ export function Editor() {
     setError('')
     setNotice('')
     try {
-      await invoke('keep_project', { title: projectTitle.trim() || 'Capture ' + new Date().toLocaleString(), document: current })
+      const title = projectTitle.trim() || 'Capture ' + new Date().toLocaleString()
+      if (current.canvas) await invoke('keep_layer_project', packLayers(title, current, source.current!))
+      else await invoke('keep_project', { title, document: current })
       setNotice('Editable project saved to History')
     } catch (problem) {
       setError(String(problem))
@@ -417,7 +442,7 @@ export function Editor() {
   }
 
   async function close(skipAutoSave = false) {
-    if (closeActive.current || exporting || keeping) return
+    if (closeActive.current || captureActive.current || exporting || keeping) return
     closeActive.current = true
     const current = finishText()
     try {
@@ -446,7 +471,7 @@ export function Editor() {
   useLayoutEffect(() => { closeRequest.current = () => { void close() } })
 
   const keys = useEffectEvent((event: KeyboardEvent) => {
-    if (ocrImage || event.defaultPrevented || event.isComposing || event.key === 'Process' || exporting || autoSaving) return
+    if (captureActive.current || ocrImage || event.defaultPrevented || event.isComposing || event.key === 'Process' || exporting || autoSaving) return
     const target = event.target instanceof HTMLElement ? event.target : document.activeElement
     if (event.key === 'Escape' && document.querySelector('.choice-panel:popover-open')) return
     if (presetPanel.current?.matches(':popover-open') && (event.key === 'Escape' || target?.closest('#editor-presets'))) return
@@ -507,7 +532,7 @@ export function Editor() {
   })
 
   return (
-    <main className="studio" ref={editor} tabIndex={-1} inert={autoSaving} aria-busy={autoSaving}>
+    <main className="studio" ref={editor} tabIndex={-1} inert={autoSaving || adding} aria-busy={autoSaving || adding}>
       <header className="studio-header">
         <img src={icon} alt="" width="30" height="30" />
         <div className="studio-heading">
@@ -539,6 +564,10 @@ export function Editor() {
       <div className="studio-controls">
         <div className="studio-view-controls">
           <div className="studio-history">
+            <button type="button" className="studio-tool" onClick={() => void addCapture()} disabled={!image || !!draft || !!exporting || keeping}
+              title="Capture another region into this canvas"><ImagePlus size={17} aria-hidden="true" /> Add capture</button>
+            <ChoiceField label="Place next capture" value={placement} onChange={value => setPlacement(value as Placement)}
+              choices={[{ value: 'right', label: 'To the right' }, { value: 'below', label: 'Below' }]} />
             <button className="studio-tool" title="Read Thai and English text in the image" onClick={openOcr} disabled={!image || !!draft || !!exporting}>
               <ScanText size={17} aria-hidden="true" /> OCR
             </button>
@@ -557,9 +586,9 @@ export function Editor() {
           </div>
         </div>
         <div className="studio-properties">
-          {image && <span className="studio-context-label">{tools.find(({ id }) => id === propertyTool)?.label}</span>}
-          {image && (selected || textEntry || !['select', 'crop'].includes(tool)) && <EditorProperties tool={propertyTool} values={values} onChange={updateProperties} />}
-          {image && (selected || !['select', 'crop'].includes(tool)) && <>
+          {image && <span className="studio-context-label">{propertyTool === 'image' ? 'Image layer' : tools.find(({ id }) => id === propertyTool)?.label}</span>}
+          {image && propertyTool !== 'image' && (selected || textEntry || !['select', 'crop'].includes(tool)) && <EditorProperties tool={propertyTool} values={values} onChange={updateProperties} />}
+          {image && propertyTool !== 'image' && (selected || !['select', 'crop'].includes(tool)) && <>
             <button type="button" className="studio-presets-trigger" popoverTarget="editor-presets">
               Presets{chosenPreset && <span title={chosenPreset}>{chosenPreset}</span>}
             </button>
@@ -617,7 +646,7 @@ export function Editor() {
             <button onClick={() => objectAction('front')}>Bring to front</button>
             <button onClick={() => objectAction('delete')} title="Delete selected object (Del)">Delete</button>
           </div>}
-          {doc.crop && <button onClick={() => edit(({ marks }) => ({ marks }))}>Reset crop</button>}
+          {doc.crop && <button onClick={() => edit(previous => ({ ...previous, crop: undefined }))}>Reset crop</button>}
 
         </div>
       </div>

@@ -8,6 +8,8 @@ fn main() {
         "recover_shortcut",
         "set_shortcut_recording",
         "set_editor_text_input",
+        "capture_layer",
+        "keep_layer_project",
         "load_edit_image",
         "copy_edited_image",
         "copy_ocr_text",

@@ -130,3 +130,6 @@
   border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 13px;
 }
 .studio input:focus, .history-settings input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.studio-history { align-items: center; gap: 4px; }
+.ocr-layout { display: flex; align-items: center; gap: 10px; font-size: 13px; }

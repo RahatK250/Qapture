@@ -103,6 +103,15 @@ pub fn open_document(
 
 impl Image {
     pub fn from_packet(packet: Vec<u8>) -> Result<Self, String> {
+        let (width, height) = Self::dimensions(&packet)?;
+        Ok(Self {
+            width,
+            height,
+            packet,
+        })
+    }
+
+    pub fn dimensions(packet: &[u8]) -> Result<(i32, i32), String> {
         let Some(header) = packet.get(..8) else {
             return Err("The image is incomplete.".into());
         };
@@ -115,11 +124,7 @@ impl Image {
         {
             return Err("The image has invalid or unsupported dimensions.".into());
         }
-        Ok(Self {
-            width,
-            height,
-            packet,
-        })
+        Ok((width, height))
     }
 }
 
@@ -168,6 +173,10 @@ pub async fn copy_edited_image(
     let session = editor.0.lock().unwrap();
     let edit = session.as_ref().ok_or("There is no capture to copy.")?;
     let image = &edit.image;
+    if request.headers().contains_key("x-qapture-canvas") {
+        let (width, height) = Image::dimensions(pixels)?;
+        return clipboard::copy_rgba(width, height, &pixels[8..]);
+    }
     if !request.headers().contains_key("x-qapture-cropped") {
         return clipboard::copy_rgba(image.width, image.height, pixels);
     }

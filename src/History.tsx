@@ -4,9 +4,9 @@ import { listen } from '@tauri-apps/api/event'
 import { FolderOpen, Images } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import './history.css'
-import { imagePacket, restoreDocument } from './editor-document'
-
-import { decodeImage, paintMark } from './markup'
+import { compose, imagePacket } from './editor-document'
+import { unpackLayers } from './capture-layers'
+import { decodeImage } from './markup'
 
 export type OutputPreferences = {
   retainProjects: boolean
@@ -97,15 +97,9 @@ export function History() {
           const headerLength = new DataView(packet).getUint32(4, true)
           const header = JSON.parse(new TextDecoder().decode(new Uint8Array(packet, 8, headerLength)))
           const image = decodeImage(packet, 8 + headerLength)
-          const doc = restoreDocument(header.document, image)
-          const source = document.createElement('canvas')
-          source.width = image.width
-          source.height = image.height
-          const ctx = source.getContext('2d')
-          if (!ctx) throw Error('Preview unavailable.')
-          ctx.putImageData(new ImageData(image.pixels, image.width, image.height), 0, 0)
-          for (const mark of doc.marks) paintMark(ctx, mark)
-          const area = doc.crop ?? { x: 0, y: 0, width: image.width, height: image.height }
+          const { restored, base } = unpackLayers(header.document, image)
+          const source = compose(base, restored)
+          const area = { x: 0, y: 0, width: source.width, height: source.height }
           const scale = Math.min(1, 240 / area.width, 144 / area.height)
           canvas.width = Math.max(1, Math.round(area.width * scale))
           canvas.height = Math.max(1, Math.round(area.height * scale))

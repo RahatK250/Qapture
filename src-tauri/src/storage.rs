@@ -187,7 +187,7 @@ pub struct ProjectHeader {
     document: serde_json::Value,
 }
 
-fn read_header(file: &mut File) -> Result<ProjectHeader, String> {
+fn read_header(file: &mut impl Read) -> Result<ProjectHeader, String> {
     let mut prefix = [0; 8];
     file.read_exact(&mut prefix).map_err(problem)?;
     if &prefix[..4] != MAGIC {
@@ -340,6 +340,23 @@ pub async fn keep_project(
     document: serde_json::Value,
 ) -> Result<(), String> {
     editor.with_original(|bytes| storage.keep(&title, document, bytes))?;
+    let _ = app.emit_to("main", "qapture-project-saved", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn keep_layer_project(
+    app: AppHandle,
+    storage: State<'_, Storage>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let InvokeBody::Raw(packet) = request.body() else {
+        return Err("Missing project images.".into());
+    };
+    let mut bytes = packet.as_slice();
+    let header = read_header(&mut bytes)?;
+    Image::dimensions(bytes)?;
+    storage.keep(&header.title, header.document, bytes)?;
     let _ = app.emit_to("main", "qapture-project-saved", ());
     Ok(())
 }

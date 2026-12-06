@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Clipboard, ScanText, X } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
-import { encode } from './editor-document'
+import { prepareOcr, type TextLayout } from './ocr-image'
+import { ChoiceField } from './ChoiceField'
 import workerHandler from './ocr-worker.js?raw'
 
 async function asset(file: string, signal: AbortSignal) {
@@ -12,6 +13,7 @@ async function asset(file: string, signal: AbortSignal) {
 
 export function OcrDialog({ image, onClose }: { image: HTMLCanvasElement; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [layout, setLayout] = useState<TextLayout>('auto')
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<'reading' | 'ready' | 'empty' | 'failed'>('reading')
   const [text, setText] = useState('')
@@ -41,8 +43,8 @@ export function OcrDialog({ image, onClose }: { image: HTMLCanvasElement; onClos
       Promise.all(['tha', 'eng'].map(async language => ({
         language, compressed: await asset(language + '.traineddata.gz', controller.signal),
       }))),
-      encode(image, 'image/png'),
-    ]).then(([core, models, png]) => {
+      prepareOcr(image, layout),
+    ]).then(([core, models, { png, mode }]) => {
       if (controller.signal.aborted) return
       url = URL.createObjectURL(new Blob([core, '\n;', workerHandler], { type: 'text/javascript' }))
       worker = new Worker(url)
@@ -54,10 +56,10 @@ export function OcrDialog({ image, onClose }: { image: HTMLCanvasElement; onClos
         setText(data.text)
         setStatus(data.text ? 'ready' : 'empty')
       }
-      worker.postMessage({ png, models })
+      worker.postMessage({ png, models, mode })
     }).catch(fail)
     return () => { controller.abort(); release() }
-  }, [image, attempt])
+  }, [image, attempt, layout])
 
   async function copy(value: string) {
     try {
@@ -71,6 +73,12 @@ export function OcrDialog({ image, onClose }: { image: HTMLCanvasElement; onClos
     <header><ScanText aria-hidden="true" /><h2 id="ocr-title">Extract text</h2>
       <button className="studio-icon" aria-label="Close OCR" onClick={onClose}><X size={18} /></button></header>
     <p>Thai and English · Processed on this device</p>
+    <div className="ocr-layout"><span>Text layout</span><ChoiceField label="Read using layout" value={layout} choices={[
+      { value: 'auto', label: 'Automatic' }, { value: 'line', label: 'Single line' }, { value: 'sparse', label: 'Scattered labels' },
+    ]} onChange={value => {
+      if (value === layout) return
+      setStatus('reading'); setCopyNotice(''); setLayout(value as TextLayout)
+    }} /></div>
     {status === 'ready' ? <textarea aria-label="Recognized text" spellCheck={false} value={text}
       onChange={(event) => { setText(event.target.value); setCopyNotice('') }}
       onCopy={(event) => {

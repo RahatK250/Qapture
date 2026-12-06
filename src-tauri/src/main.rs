@@ -144,6 +144,8 @@ fn main() {
             recover_shortcut,
             set_shortcut_recording,
             set_editor_text_input,
+            session::capture_layer,
+            storage::keep_layer_project,
             editor::load_edit_image,
             editor::copy_edited_image,
             native::clipboard::copy_ocr_text,

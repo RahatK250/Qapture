@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 · Internal Windows x64 build · 2 December 2026
+
+- Add region captures to the right or below the current canvas. Move, resize, duplicate, reorder or remove individual image layers. Save editable layers to History or export the combined image.
+- Offline OCR detects isolated lines, enlarges small single lines and adjusts for dark panels. The OCR dialog also offers single-line and scattered-label recognition.
+
 ## 1.1.1 · Internal Windows x64 release · 1 December 2026
 
 - Region selection presents the dimmed desktop, bright selection and controls together. Dragging and resizing a large region now repaints the changed edges and newly exposed area.

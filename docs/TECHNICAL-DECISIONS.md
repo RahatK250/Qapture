@@ -1,5 +1,13 @@
 # Technical decisions
 
+## Multi-image projects and OCR layout · 2 December 2026
+
+The editor temporarily reserves the capture session, hides its HWND, flushes DWM and runs the existing physical-pixel selector on a worker thread. Cancellation and capture errors return to the editor. Added images share immutable raster references across undo states. The canvas and the packed originals each have a 64 Mi-pixel budget. A new edit can discard older undo states when their additional rasters exceed that budget.
+
+Editable multi-image projects use the QAP1 envelope. The RGBA payload contains the original base and each referenced raster once. The document records dimensions, asset indices and layer order. Reopening and thumbnails use the same decoder. Explicit History saves retain original pixels. Image export, OCR and copy render the visible layers and crop over a white multi-image canvas.
+
+OCR inspects a bounded luminance sample of the flattened image. A predominantly uniform background and one occupied text band select single-line recognition. Otherwise Auto keeps the existing block recognizer. Users can request sparse segmentation for separated UI labels. The original capture stays in memory and preprocessing only affects the OCR input.
+
 ## Region selection painting
 
 The native overlay uses the Win32 composited window style so each paint presents the completed selection and controls. When selection geometry changes, keep the shared bright interior valid and invalidate the surrounding strips and resize handles. Invalidate the dimensions panel when its displayed dimensions change and both magnifier locations when the lens moves. Windows combines pending invalidations until WM_PAINT. The capture worker retains the original pixels for the editor.

@@ -1,5 +1,18 @@
 # Project status
 
+## 1.2.0 internal · 2 December 2026
+
+The unsigned x64 installer, standalone executable and SHA-256 manifest are in `.local/release-1.2.0-internal/`.
+
+| Validation | Result |
+| --- | --- |
+| Automated, build | Frontend lint, 21 unit tests, production build, Rust formatting, Clippy and 22 default Rust tests passed. The NSIS archive passed its integrity check. Its extracted 1.2.0 executable matched the standalone binary apart from Tauri’s three-byte NSIS bundle marker. |
+| Automated, Windows | A WebView2 build with an isolated app identifier opened the selector from an existing editor, hid the editor HWND, cancelled, then added two 36 × 36 regions. The 670 × 160 document became 742 × 160. The opt-in Windows overlay drag, resize and magnifier test also passed. |
+| Automated, production frontend | The multi-image fixture exercised right/below placement, undo/redo, cancelled selection, editable project serialization and reopening, History thumbnails, moving, resizing and deleting layers, PNG export, and Ctrl+C routing. Browser IPC used synthetic images and a clipboard test double. Editor close and Auto Save regression scenarios passed. |
+| Automated, OCR | On the same 32 px Tahoma line “วันนี้มีน้ำ 2 แก้ว”, block recognition returned “วันนีมีนํา 2 แก้ว” and automatic line recognition returned “วันนี้มีน้า 2 แก้ว”. Dark-background text, scattered labels, crop, redaction, retry, empty results and copy routing passed using the bundled worker and models. |
+| Manual | No team screenshot sample was supplied for accuracy review. |
+| Unexecuted | Clean-machine install, physical multi-monitor add-capture, external clipboard paste, and measuring OCR accuracy on the team’s real images remain open. |
+
 ## 1.1.1 internal · 1 December 2026
 
 The unsigned x64 installer, standalone program and SHA-256 manifest are in `.local/release-1.1.1-internal/`.

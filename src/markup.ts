@@ -1,4 +1,4 @@
-export type Tool = 'pen' | 'rectangle' | 'arrow' | 'line' | 'ellipse' | 'highlighter' | 'text' | 'step' | 'pointer' | 'blur' | 'mosaic' | 'redact'
+export type Tool = 'image' | 'pen' | 'rectangle' | 'arrow' | 'line' | 'ellipse' | 'highlighter' | 'text' | 'step' | 'pointer' | 'blur' | 'mosaic' | 'redact'
 export const pointerStyles = ['arrow', 'click', 'hand', 'ibeam'] as const
 export type Point = { x: number; y: number }
 export type ImageSize = { width: number; height: number }
@@ -17,6 +17,7 @@ export type Mark = {
   italic?: boolean
   align?: CanvasTextAlign
   background?: string
+  raster?: HTMLCanvasElement
   pointerStyle?: (typeof pointerStyles)[number]
 }
 type Geometry = Pick<Mark, 'tool' | 'points'>
@@ -41,6 +42,7 @@ export function boundsOf(points: Point[]): Box {
 
 export function selectionBox(mark: Mark): Box {
   const box = boundsOf(mark.points)
+  if (mark.tool === 'image') return box
   if (mark.tool === 'pointer') {
     const { x, y } = mark.points[0]
     const inset = mark.pointerStyle === 'click' ? mark.width * .24 + 3 : 3
@@ -135,6 +137,9 @@ export function paintMark(ctx: CanvasRenderingContext2D, mark: Mark) {
   ctx.lineJoin = ctx.lineCap = 'round'
   ctx.beginPath()
   switch (mark.tool) {
+    case 'image':
+      if (mark.raster) ctx.drawImage(mark.raster, box.x, box.y, box.width, box.height)
+      break
     case 'blur':
     case 'mosaic':
       paintEffect(ctx, mark, box)

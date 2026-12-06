@@ -55,8 +55,12 @@ impl Sessions {
     }
 
     fn acquire(&self) -> Result<(), String> {
+        self.acquire_from(Phase::Idle)
+    }
+
+    fn acquire_from(&self, expected: Phase) -> Result<(), String> {
         let mut phase = self.phase.lock().unwrap();
-        if *phase != Phase::Idle {
+        if *phase != expected {
             return Err(BUSY.into());
         }
         self.cancelled.store(false, Ordering::Release);
@@ -231,6 +235,50 @@ pub fn start(app: &AppHandle, mode: Mode, settle_desktop: bool) -> Result<(), St
     Ok(())
 }
 
+#[tauri::command]
+pub async fn capture_layer(app: AppHandle) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let sessions = app.state::<Sessions>();
+        let window = app
+            .get_webview_window("editor")
+            .ok_or("The editor is closed.")?;
+        sessions.acquire_from(Phase::Editing)?;
+        let result = dashboard::hide_capture_window(&window).and_then(|()| {
+            let adjust = app.state::<Storage>().preferences().adjust_region;
+            let mut report = Report {
+                outcome: "layer",
+                message: String::new(),
+                overlay_ms: None,
+                clipboard_ms: None,
+            };
+            match run(
+                &app,
+                &sessions,
+                Mode::Region,
+                true,
+                Instant::now(),
+                adjust,
+                &mut report,
+            )? {
+                Outcome::Edited(image) => Ok(image.into_packet().2),
+                Outcome::Cancelled => Ok(Vec::new()),
+                Outcome::Copied => unreachable!(),
+            }
+        });
+        if app.get_webview_window("editor").is_some() {
+            *sessions.phase.lock().unwrap() = Phase::Editing;
+            window.show().map_err(|err| err.to_string())?;
+            let _ = window.set_focus();
+        } else {
+            sessions.release();
+        }
+        notify(&app);
+        result.map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 enum Outcome {
     Cancelled,
     Copied,
@@ -324,6 +372,23 @@ mod tests {
         assert!(sessions.advance(Phase::Exporting));
         sessions.cancel();
         assert!(!sessions.cancelled.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn extra_region_starts_only_in_an_editor_and_resets_cancellation() {
+        let sessions = Sessions::new();
+        assert!(sessions.acquire_from(Phase::Editing).is_err());
+        sessions.acquire().unwrap();
+        assert!(sessions.advance(Phase::Selecting));
+        assert!(sessions.advance(Phase::Editing));
+        sessions.acquire_from(Phase::Editing).unwrap();
+        assert!(sessions.acquire_from(Phase::Editing).is_err());
+        sessions.cancel();
+        assert!(!sessions.advance(Phase::Selecting));
+        *sessions.phase.lock().unwrap() = Phase::Editing;
+        sessions.acquire_from(Phase::Editing).unwrap();
+        assert!(sessions.advance(Phase::Selecting));
+        assert!(sessions.advance(Phase::Editing));
     }
 
     #[test]
